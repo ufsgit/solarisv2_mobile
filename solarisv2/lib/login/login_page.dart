@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:lottie/lottie.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav.dart';
+import '../widgets/pulsing_loader.dart';
 import 'login_viewmodel.dart';
 
 class LoginPage extends StatefulWidget {
@@ -14,10 +16,6 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
-  final TextEditingController _userController = TextEditingController();
-  final TextEditingController _passwordController = TextEditingController();
-  late final LoginViewModel _viewModel;
-
   late final AnimationController _entranceController;
   late final AnimationController _ambientController;
   late final AnimationController _shakeController;
@@ -30,7 +28,6 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    _viewModel = LoginViewModel(companyCode: widget.companyCode);
 
     _entranceController = AnimationController(
       vsync: this,
@@ -51,31 +48,160 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
       parent: _entranceController,
       curve: const Interval(0.05, 0.55, curve: Curves.easeOut),
     );
-    _headerSlide = Tween<Offset>(
-      begin: const Offset(0, 0.16),
-      end: Offset.zero,
-    ).animate(
-      CurvedAnimation(
-        parent: _entranceController,
-        curve: const Interval(0.05, 0.6, curve: Curves.easeOutCubic),
-      ),
-    );
+    _headerSlide = Tween<Offset>(begin: const Offset(0, 0.16), end: Offset.zero)
+        .animate(
+          CurvedAnimation(
+            parent: _entranceController,
+            curve: const Interval(0.05, 0.6, curve: Curves.easeOutCubic),
+          ),
+        );
 
     _cardFade = CurvedAnimation(
       parent: _entranceController,
       curve: const Interval(0.25, 0.9, curve: Curves.easeOut),
     );
-    _cardSlide = Tween<Offset>(
-      begin: const Offset(0, 0.14),
-      end: Offset.zero,
-    ).animate(
-      CurvedAnimation(
-        parent: _entranceController,
-        curve: const Interval(0.25, 0.95, curve: Curves.easeOutCubic),
-      ),
-    );
+    _cardSlide = Tween<Offset>(begin: const Offset(0, 0.14), end: Offset.zero)
+        .animate(
+          CurvedAnimation(
+            parent: _entranceController,
+            curve: const Interval(0.25, 0.95, curve: Curves.easeOutCubic),
+          ),
+        );
 
     _entranceController.forward();
+  }
+
+  @override
+  void dispose() {
+    _entranceController.dispose();
+    _ambientController.dispose();
+    _shakeController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: Stack(
+        children: [
+          _LoginAmbientBackground(animation: _ambientController),
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 24,
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      FadeTransition(
+                        opacity: _headerFade,
+                        child: SlideTransition(
+                          position: _headerSlide,
+                          child: Column(
+                            children: [
+                              Lottie.asset(
+                                'assets/animations/solar_windmills.json',
+                                height: 165,
+                                fit: BoxFit.contain,
+                              ),
+
+                              const SizedBox(height: 14),
+                              _CompanyBadgeChip(
+                                companyCode: widget.companyCode,
+                                onChangeTap: () => Navigator.of(context).pop(),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      FadeTransition(
+                        opacity: _cardFade,
+                        child: SlideTransition(
+                          position: _cardSlide,
+                          child: AnimatedBuilder(
+                            animation: _shakeController,
+                            builder: (context, child) {
+                              final offset =
+                                  math.sin(
+                                    _shakeController.value * math.pi * 4,
+                                  ) *
+                                  8 *
+                                  (1 - _shakeController.value);
+                              return Transform.translate(
+                                offset: Offset(offset, 0),
+                                child: child,
+                              );
+                            },
+                            child: _buildLoginCard(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLoginCard() {
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.85)),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.08),
+            blurRadius: 28,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
+      child: LoginFormContent(
+        companyCode: widget.companyCode,
+        onChangeCompany: () => Navigator.of(context).pop(),
+        onValidationFailed: () => _shakeController.forward(from: 0),
+      ),
+    );
+  }
+}
+
+class LoginFormContent extends StatefulWidget {
+  const LoginFormContent({
+    super.key,
+    required this.companyCode,
+    required this.onChangeCompany,
+    this.onValidationFailed,
+  });
+
+  final String companyCode;
+  final VoidCallback onChangeCompany;
+  final VoidCallback? onValidationFailed;
+
+  @override
+  State<LoginFormContent> createState() => _LoginFormContentState();
+}
+
+class _LoginFormContentState extends State<LoginFormContent> {
+  final TextEditingController _userController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
+  late final LoginViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = LoginViewModel(companyCode: widget.companyCode);
   }
 
   @override
@@ -83,9 +209,6 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
     _userController.dispose();
     _passwordController.dispose();
     _viewModel.dispose();
-    _entranceController.dispose();
-    _ambientController.dispose();
-    _shakeController.dispose();
     super.dispose();
   }
 
@@ -98,7 +221,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
     if (!mounted) return;
 
     if (!success) {
-      _shakeController.forward(from: 0);
+      widget.onValidationFailed?.call();
       return;
     }
 
@@ -126,328 +249,165 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: Stack(
-        children: [
-          _LoginAmbientBackground(animation: _ambientController),
-          SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 24,
+    final screenSize = MediaQuery.sizeOf(context);
+    final fieldGap = (screenSize.height * 0.018).clamp(12.0, 18.0);
+    final actionGap = (screenSize.height * 0.024).clamp(16.0, 24.0);
+    final buttonHeight = (screenSize.height * 0.064).clamp(48.0, 56.0);
+
+    return ListenableBuilder(
+      listenable: _viewModel,
+      builder: (context, _) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _CompanyBadgeChip(
+                companyCode: widget.companyCode,
+                onChangeTap: widget.onChangeCompany,
+              ),
+            ),
+            SizedBox(height: fieldGap),
+            if (_viewModel.generalError != null) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF2F2),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFFECACA)),
                 ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Hero(
-                        tag: 'solar_brand_badge',
-                        child: Container(
-                          width: 68,
-                          height: 68,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: const LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [AppColors.primary, AppColors.primaryDark],
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppColors.primary.withValues(alpha: 0.25),
-                                blurRadius: 20,
-                                offset: const Offset(0, 8),
-                              ),
-                            ],
-                          ),
-                          child: const Icon(
-                            Icons.solar_power_rounded,
-                            color: Colors.white,
-                            size: 32,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      FadeTransition(
-                        opacity: _headerFade,
-                        child: SlideTransition(
-                          position: _headerSlide,
-                          child: Column(
-                            children: [
-                              const Text(
-                                'Welcome back',
-                                style: TextStyle(
-                                  fontSize: 26,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.textPrimary,
-                                  letterSpacing: -0.5,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              const Text(
-                                'Sign in to your Solaris account',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              _CompanyBadgeChip(
-                                companyCode: widget.companyCode,
-                                onChangeTap: () => Navigator.of(context).pop(),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      FadeTransition(
-                        opacity: _cardFade,
-                        child: SlideTransition(
-                          position: _cardSlide,
-                          child: AnimatedBuilder(
-                            animation: _shakeController,
-                            builder: (context, child) {
-                              final offset =
-                                  math.sin(_shakeController.value * math.pi * 4) *
-                                      8 *
-                                      (1 - _shakeController.value);
-                              return Transform.translate(
-                                offset: Offset(offset, 0),
-                                child: child,
-                              );
-                            },
-                            child: _buildLoginCard(),
-                          ),
-                        ),
-                      ),
-                    ],
+                child: Text(
+                  _viewModel.generalError!,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: Color(0xFFDC2626),
+                  ),
+                ),
+              ),
+            ],
+            TextField(
+              controller: _userController,
+              textInputAction: TextInputAction.next,
+              onChanged: (_) => _viewModel.clearUserError(),
+              decoration: InputDecoration(
+                labelText: 'Username',
+                hintStyle: const TextStyle(color: AppColors.textMuted),
+                prefixIcon: const Icon(
+                  Icons.person_outline_rounded,
+                  color: AppColors.primary,
+                ),
+                errorText: _viewModel.userError,
+                filled: true,
+                fillColor: AppColors.primarySoft.withValues(alpha: 0.55),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(color: AppColors.border),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(color: AppColors.border),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(
+                    color: AppColors.primary,
+                    width: 1.8,
                   ),
                 ),
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLoginCard() {
-    return ListenableBuilder(
-      listenable: _viewModel,
-      builder: (context, _) {
-        return Container(
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: AppColors.border.withValues(alpha: 0.85)),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.08),
-                blurRadius: 28,
-                offset: const Offset(0, 12),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (_viewModel.generalError != null) ...[
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFFECACA)),
-                  ),
-                  child: Text(
-                    _viewModel.generalError!,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: Color(0xFFDC2626),
-                    ),
-                  ),
+            SizedBox(height: fieldGap),
+            TextField(
+              controller: _passwordController,
+              obscureText: _viewModel.obscurePassword,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _login(),
+              onChanged: (_) => _viewModel.clearPasswordError(),
+              decoration: InputDecoration(
+                labelText: 'Password',
+                hintStyle: const TextStyle(color: AppColors.textMuted),
+                prefixIcon: const Icon(
+                  Icons.lock_outline_rounded,
+                  color: AppColors.primary,
                 ),
-              ],
-              TextField(
-                controller: _userController,
-                textInputAction: TextInputAction.next,
-                onChanged: (_) => _viewModel.clearUserError(),
-                decoration: InputDecoration(
-                  labelText: 'Phone or Username',
-                  hintText: '+91 9700000001',
-                  hintStyle: const TextStyle(color: AppColors.textMuted),
-                  prefixIcon: const Icon(
-                    Icons.person_outline_rounded,
-                    color: AppColors.primary,
-                  ),
-                  errorText: _viewModel.userError,
-                  filled: true,
-                  fillColor: AppColors.primarySoft.withValues(alpha: 0.55),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(color: AppColors.border),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(color: AppColors.border),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(
-                      color: AppColors.primary,
-                      width: 1.8,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _passwordController,
-                obscureText: _viewModel.obscurePassword,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _login(),
-                onChanged: (_) => _viewModel.clearPasswordError(),
-                decoration: InputDecoration(
-                  labelText: 'Password',
-                  hintText: 'Enter password',
-                  hintStyle: const TextStyle(color: AppColors.textMuted),
-                  prefixIcon: const Icon(
-                    Icons.lock_outline_rounded,
-                    color: AppColors.primary,
-                  ),
-                  suffixIcon: IconButton(
-                    onPressed: _viewModel.togglePasswordVisibility,
-                    icon: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 180),
-                      child: Icon(
-                        _viewModel.obscurePassword
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                        key: ValueKey(_viewModel.obscurePassword),
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ),
-                  errorText: _viewModel.passwordError,
-                  filled: true,
-                  fillColor: AppColors.primarySoft.withValues(alpha: 0.55),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(color: AppColors.border),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(color: AppColors.border),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(
-                      color: AppColors.primary,
-                      width: 1.8,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: Checkbox(
-                      value: _viewModel.rememberMe,
-                      activeColor: AppColors.primary,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      onChanged: (value) =>
-                          _viewModel.setRememberMe(value ?? true),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  const Text(
-                    'Remember me',
-                    style: TextStyle(
-                      fontSize: 13.5,
+                suffixIcon: IconButton(
+                  onPressed: _viewModel.togglePasswordVisibility,
+                  icon: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 180),
+                    child: Icon(
+                      _viewModel.obscurePassword
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      key: ValueKey(_viewModel.obscurePassword),
                       color: AppColors.textSecondary,
+                      size: 20,
                     ),
                   ),
-                  const Spacer(),
-                  TextButton(
-                    onPressed: () {},
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    child: const Text(
-                      'Forgot password?',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.primaryDark,
-                      ),
-                    ),
+                ),
+                errorText: _viewModel.passwordError,
+                filled: true,
+                fillColor: AppColors.primarySoft.withValues(alpha: 0.55),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(color: AppColors.border),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(color: AppColors.border),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(
+                    color: AppColors.primary,
+                    width: 1.8,
                   ),
-                ],
+                ),
               ),
-              const SizedBox(height: 20),
-              SizedBox(
-                height: 52,
-                child: FilledButton(
-                  onPressed: _viewModel.isLoading ? null : _login,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    disabledBackgroundColor:
-                        AppColors.primary.withValues(alpha: 0.7),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    elevation: 0,
+            ),
+            SizedBox(height: actionGap),
+            SizedBox(
+              height: buttonHeight,
+              child: FilledButton(
+                onPressed: _viewModel.isLoading ? null : _login,
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  disabledBackgroundColor: AppColors.primary.withValues(
+                    alpha: 0.7,
                   ),
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 220),
-                    child: _viewModel.isLoading
-                        ? const SizedBox(
-                            key: ValueKey('loading'),
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.4,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Row(
-                            key: ValueKey('label'),
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                'Sign In',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              SizedBox(width: 8),
-                              Icon(
-                                Icons.login_rounded,
-                                size: 19,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  elevation: 0,
+                ),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  child: _viewModel.isLoading
+                      ? const PulsingLoader(key: ValueKey('loading'))
+                      : const Row(
+                          key: ValueKey('label'),
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              'Sign In',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
                                 color: Colors.white,
                               ),
-                            ],
-                          ),
-                  ),
+                            ),
+                            SizedBox(width: 8),
+                            Icon(
+                              Icons.login_rounded,
+                              size: 19,
+                              color: Colors.white,
+                            ),
+                          ],
+                        ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         );
       },
     );
@@ -470,14 +430,17 @@ class _CompanyBadgeChip extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.primarySoft,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.primaryBorder.withValues(alpha: 0.7)),
+        border: Border.all(
+          color: AppColors.primaryBorder.withValues(alpha: 0.7),
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
-            Icons.apartment_rounded,
-            size: 16,
+          Image.asset(
+            'assets/icons/company.png',
+            width: 16,
+            height: 16,
             color: AppColors.primaryDark,
           ),
           const SizedBox(width: 6),

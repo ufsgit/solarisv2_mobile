@@ -58,23 +58,6 @@ class LoginViewModel extends ChangeNotifier {
     required String password,
   }) async {
     final trimmedUser = username.trim();
-    String? userErr;
-    String? passErr;
-
-    if (trimmedUser.isEmpty) {
-      userErr = 'Enter your phone number or username';
-    }
-    if (password.length < 4) {
-      passErr = 'Password must be at least 4 characters';
-    }
-
-    if (userErr != null || passErr != null) {
-      _userError = userErr;
-      _passwordError = passErr;
-      _generalError = null;
-      notifyListeners();
-      return false;
-    }
 
     _userError = null;
     _passwordError = null;

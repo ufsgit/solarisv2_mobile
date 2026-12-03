@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:lottie/lottie.dart';
 import '../login/login_page.dart';
 import '../theme/app_theme.dart';
+import '../widgets/pulsing_loader.dart';
 import 'company_code_viewmodel.dart';
 
 class CompanyCodePage extends StatefulWidget {
@@ -26,6 +28,8 @@ class _CompanyCodePageState extends State<CompanyCodePage>
   late final Animation<Offset> _titleSlide;
   late final Animation<double> _cardFade;
   late final Animation<Offset> _cardSlide;
+
+  String? _verifiedCompanyCode;
 
   @override
   void initState() {
@@ -99,34 +103,20 @@ class _CompanyCodePageState extends State<CompanyCodePage>
       return;
     }
 
-    Navigator.of(context).push(
-      PageRouteBuilder<void>(
-        transitionDuration: const Duration(milliseconds: 520),
-        reverseTransitionDuration: const Duration(milliseconds: 420),
-        pageBuilder: (_, animation, _) =>
-            LoginPage(companyCode: verified.companyCode),
-        transitionsBuilder: (_, animation, _, child) {
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-          );
-          return FadeTransition(
-            opacity: curved,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0.06, 0),
-                end: Offset.zero,
-              ).animate(curved),
-              child: child,
-            ),
-          );
-        },
-      ),
-    );
+    setState(() {
+      _verifiedCompanyCode = verified.companyCode;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final screenSize = MediaQuery.sizeOf(context);
+    final horizontalPadding = (screenSize.width * 0.06).clamp(16.0, 28.0);
+    final verticalPadding = (screenSize.height * 0.03).clamp(16.0, 32.0);
+    final lottieHeight = (screenSize.height * 0.21).clamp(130.0, 200.0);
+    final titleSize = (screenSize.width * 0.08).clamp(26.0, 34.0);
+    final sectionGap = (screenSize.height * 0.032).clamp(18.0, 32.0);
+
     return Scaffold(
       backgroundColor: AppColors.background,
       body: Stack(
@@ -157,9 +147,9 @@ class _CompanyCodePageState extends State<CompanyCodePage>
           SafeArea(
             child: Center(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 28,
+                padding: EdgeInsets.symmetric(
+                  horizontal: horizontalPadding,
+                  vertical: verticalPadding,
                 ),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 420),
@@ -170,31 +160,34 @@ class _CompanyCodePageState extends State<CompanyCodePage>
                         opacity: _titleFade,
                         child: SlideTransition(
                           position: _titleSlide,
-                          child: const Column(
+                          child: Column(
                             children: [
+                              Lottie.asset(
+                                'assets/animations/solar_windmills.json',
+                                height: lottieHeight,
+                                fit: BoxFit.contain,
+                              ),
+                              SizedBox(
+                                height: (screenSize.height * 0.01).clamp(
+                                  6.0,
+                                  12.0,
+                                ),
+                              ),
                               Text(
                                 'Solaris',
                                 style: TextStyle(
-                                  fontSize: 32,
+                                  fontSize: titleSize,
                                   fontWeight: FontWeight.w800,
                                   color: AppColors.textPrimary,
                                   letterSpacing: -0.6,
                                 ),
                               ),
-                              SizedBox(height: 6),
-                              Text(
-                                'Clean Energy & Field Operations',
-                                style: TextStyle(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
+                              const SizedBox(height: 6),
                             ],
                           ),
                         ),
                       ),
-                      const SizedBox(height: 30),
+                      SizedBox(height: sectionGap),
                       FadeTransition(
                         opacity: _cardFade,
                         child: SlideTransition(
@@ -213,7 +206,7 @@ class _CompanyCodePageState extends State<CompanyCodePage>
                                 child: child,
                               );
                             },
-                            child: _buildCard(),
+                            child: _buildCard(screenSize),
                           ),
                         ),
                       ),
@@ -228,142 +221,159 @@ class _CompanyCodePageState extends State<CompanyCodePage>
     );
   }
 
-  Widget _buildCard() {
+  Widget _buildCard(Size screenSize) {
+    final cardPadding = (screenSize.width * 0.06).clamp(18.0, 26.0);
+    return Container(
+      padding: EdgeInsets.all(cardPadding),
+      decoration: BoxDecoration(
+        color: AppColors.surface.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.border),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.08),
+            blurRadius: 28,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 520),
+        curve: Curves.easeInOutCubic,
+        alignment: Alignment.topCenter,
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 480),
+          reverseDuration: const Duration(milliseconds: 360),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) {
+            final slide = Tween<Offset>(
+              begin: const Offset(0, 0.04),
+              end: Offset.zero,
+            ).animate(animation);
+            return FadeTransition(
+              opacity: animation,
+              child: SlideTransition(position: slide, child: child),
+            );
+          },
+          child: _verifiedCompanyCode == null
+              ? _buildCompanyCodeForm(screenSize)
+              : LoginFormContent(
+                  key: ValueKey(_verifiedCompanyCode),
+                  companyCode: _verifiedCompanyCode!,
+                  onChangeCompany: () {
+                    setState(() => _verifiedCompanyCode = null);
+                  },
+                  onValidationFailed: () => _shakeController.forward(from: 0),
+                ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCompanyCodeForm(Size screenSize) {
+    final fieldGap = (screenSize.height * 0.024).clamp(16.0, 24.0);
+    final buttonHeight = (screenSize.height * 0.064).clamp(48.0, 56.0);
+
     return ListenableBuilder(
+      key: const ValueKey('company_code_form'),
       listenable: _viewModel,
       builder: (context, _) {
-        return Container(
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            color: AppColors.surface.withValues(alpha: 0.94),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: AppColors.border),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.08),
-                blurRadius: 28,
-                offset: const Offset(0, 12),
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(height: (screenSize.height * 0.015).clamp(10.0, 20.0)),
+            TextField(
+              controller: _codeController,
+              focusNode: _focusNode,
+              textCapitalization: TextCapitalization.characters,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _submit(),
+              onChanged: (_) => _viewModel.clearError(),
+              style: const TextStyle(
+                fontSize: 16,
+                letterSpacing: 1.2,
+                color: AppColors.textPrimary,
               ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Enter Company Code',
-                style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
+              decoration: InputDecoration(
+                labelText: 'Company Code',
+                hintStyle: const TextStyle(
+                  color: AppColors.textMuted,
+                  letterSpacing: 0.5,
+                  fontWeight: FontWeight.w400,
                 ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Connect to your solar workspace to continue.',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  color: AppColors.textSecondary,
-                  height: 1.4,
-                ),
-              ),
-              const SizedBox(height: 22),
-              TextField(
-                controller: _codeController,
-                focusNode: _focusNode,
-                textCapitalization: TextCapitalization.characters,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _submit(),
-                onChanged: (_) => _viewModel.clearError(),
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 1.2,
-                  color: AppColors.textPrimary,
-                ),
-                decoration: InputDecoration(
-                  labelText: 'Company Code',
-
-                  hintStyle: const TextStyle(
-                    color: AppColors.textMuted,
-                    letterSpacing: 0.5,
-                    fontWeight: FontWeight.w400,
-                  ),
-                  prefixIcon: const Icon(
-                    Icons.apartment_rounded,
+                prefixIcon: Padding(
+                  padding: const EdgeInsets.all(11),
+                  child: Image.asset(
+                    'assets/icons/company.png',
+                    width: 22,
+                    height: 22,
                     color: AppColors.primary,
                   ),
-                  errorText: _viewModel.errorText,
-                  filled: true,
-                  fillColor: AppColors.primarySoft.withValues(alpha: 0.6),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(color: AppColors.border),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(color: AppColors.border),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(
-                      color: AppColors.primary,
-                      width: 1.8,
-                    ),
+                ),
+                errorText: _viewModel.errorText,
+                filled: true,
+                fillColor: AppColors.primarySoft.withValues(alpha: 0.6),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(color: AppColors.border),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(color: AppColors.border),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(
+                    color: AppColors.primary,
+                    width: 1.8,
                   ),
                 ),
               ),
-              const SizedBox(height: 22),
-              SizedBox(
-                height: 52,
-                child: FilledButton(
-                  onPressed: _viewModel.isLoading ? null : _submit,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    disabledBackgroundColor: AppColors.primary.withValues(
-                      alpha: 0.65,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    elevation: 0,
+            ),
+            SizedBox(height: fieldGap),
+            SizedBox(
+              height: buttonHeight,
+              child: FilledButton(
+                onPressed: _viewModel.isLoading ? null : _submit,
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  disabledBackgroundColor: AppColors.primary.withValues(
+                    alpha: 0.65,
                   ),
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 220),
-                    child: _viewModel.isLoading
-                        ? const SizedBox(
-                            key: ValueKey('loading'),
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.4,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Row(
-                            key: ValueKey('label'),
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                'Continue',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              SizedBox(width: 8),
-                              Icon(
-                                Icons.arrow_forward_rounded,
-                                size: 19,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  elevation: 0,
+                ),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  child: _viewModel.isLoading
+                      ? const PulsingLoader(key: ValueKey('loading'))
+                      : const Row(
+                          key: ValueKey('label'),
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              'Continue',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
                                 color: Colors.white,
                               ),
-                            ],
-                          ),
-                  ),
+                            ),
+                            SizedBox(width: 8),
+                            Icon(
+                              Icons.arrow_forward_rounded,
+                              size: 19,
+                              color: Colors.white,
+                            ),
+                          ],
+                        ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         );
       },
     );
