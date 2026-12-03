@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'theme/app_theme.dart';
+import '../theme/app_theme.dart';
 
 class TodayPage extends StatefulWidget {
   const TodayPage({super.key});
@@ -91,7 +91,8 @@ class _TodayPageState extends State<TodayPage> {
       final matchesStatus =
           _statusFilter == 'All' || item.status == _statusFilter;
       final q = _searchQuery.trim().toLowerCase();
-      final matchesQuery = q.isEmpty ||
+      final matchesQuery =
+          q.isEmpty ||
           item.name.toLowerCase().contains(q) ||
           item.location.toLowerCase().contains(q) ||
           item.role.toLowerCase().contains(q);
@@ -141,8 +142,9 @@ class _TodayPageState extends State<TodayPage> {
                         color: selected
                             ? AppColors.primaryDark
                             : AppColors.textSecondary,
-                        fontWeight:
-                            selected ? FontWeight.w600 : FontWeight.w500,
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.w500,
                       ),
                       onSelected: (_) {
                         setState(() => _statusFilter = status);
@@ -253,14 +255,16 @@ class _BookingRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isScheduled = item.status == 'Scheduled';
-    final avatarBg =
-        isScheduled ? const Color(0xFFEDE9FE) : AppColors.primaryLight;
-    final avatarFg =
-        isScheduled ? const Color(0xFF7C3AED) : AppColors.primary;
-    final statusBg =
-        isScheduled ? const Color(0xFFEDE9FE) : AppColors.primaryLight;
-    final statusFg =
-        isScheduled ? const Color(0xFF6D28D9) : AppColors.primaryDark;
+    final avatarBg = isScheduled
+        ? const Color(0xFFEDE9FE)
+        : AppColors.primaryLight;
+    final avatarFg = isScheduled ? const Color(0xFF7C3AED) : AppColors.primary;
+    final statusBg = isScheduled
+        ? const Color(0xFFEDE9FE)
+        : AppColors.primaryLight;
+    final statusFg = isScheduled
+        ? const Color(0xFF6D28D9)
+        : AppColors.primaryDark;
 
     return InkWell(
       onTap: () {},

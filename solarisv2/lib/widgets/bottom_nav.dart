@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import '../dashboard/dashboard_page.dart';
+import '../new_booking/new_booking_page.dart';
 import '../report/report_page.dart';
 import '../settings/settings_page.dart';
-import '../today_page.dart';
+import '../Home/home.dart';
 import '../theme/app_theme.dart';
 
 class AppShell extends StatefulWidget {
@@ -48,8 +49,28 @@ class _AppShellState extends State<AppShell> {
                 child: InkWell(
                   customBorder: const CircleBorder(),
                   onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Add new entry tapped')),
+                    Navigator.of(context).push(
+                      PageRouteBuilder<void>(
+                        transitionDuration: const Duration(milliseconds: 420),
+                        reverseTransitionDuration: const Duration(
+                          milliseconds: 320,
+                        ),
+                        pageBuilder: (_, _, _) => const NewBookingPage(),
+                        transitionsBuilder: (_, animation, _, child) {
+                          final curved = CurvedAnimation(
+                            parent: animation,
+                            curve: Curves.easeOutCubic,
+                            reverseCurve: Curves.easeInCubic,
+                          );
+                          return SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(0, -1),
+                              end: Offset.zero,
+                            ).animate(curved),
+                            child: child,
+                          );
+                        },
+                      ),
                     );
                   },
                   child: const SizedBox(

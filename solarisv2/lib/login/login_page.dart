@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
 import '../theme/app_theme.dart';
+import '../theme/responsive.dart';
 import '../widgets/bottom_nav.dart';
 import '../widgets/pulsing_loader.dart';
 import 'login_viewmodel.dart';
@@ -249,10 +250,9 @@ class _LoginFormContentState extends State<LoginFormContent> {
 
   @override
   Widget build(BuildContext context) {
-    final screenSize = MediaQuery.sizeOf(context);
-    final fieldGap = (screenSize.height * 0.018).clamp(12.0, 18.0);
-    final actionGap = (screenSize.height * 0.024).clamp(16.0, 24.0);
-    final buttonHeight = (screenSize.height * 0.064).clamp(48.0, 56.0);
+    final fieldGap = Responsive.h(0.018, min: 12, max: 18);
+    final actionGap = Responsive.h(0.024, min: 16, max: 24);
+    final buttonHeight = Responsive.h(0.064, min: 48, max: 56);
 
     return ListenableBuilder(
       listenable: _viewModel,
@@ -384,25 +384,13 @@ class _LoginFormContentState extends State<LoginFormContent> {
                   duration: const Duration(milliseconds: 220),
                   child: _viewModel.isLoading
                       ? const PulsingLoader(key: ValueKey('loading'))
-                      : const Row(
-                          key: ValueKey('label'),
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              'Sign In',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
-                            ),
-                            SizedBox(width: 8),
-                            Icon(
-                              Icons.login_rounded,
-                              size: 19,
-                              color: Colors.white,
-                            ),
-                          ],
+                      : const Text(
+                          'Sign In',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
                         ),
                 ),
               ),

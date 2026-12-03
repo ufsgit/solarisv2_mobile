@@ -1,9 +1,4 @@
-import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
-import '../api/api.dart';
 import 'company_code_model.dart';
 
 class CompanyCodeViewModel extends ChangeNotifier {
@@ -35,57 +30,9 @@ class CompanyCodeViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final response = await http
-          .post(
-            Uri.parse(Api.companycode),
-            headers: const {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-            body: jsonEncode({'companyCode': code}),
-          )
-          .timeout(const Duration(seconds: 20));
-
-      final decoded = response.body.trim().isNotEmpty
-          ? jsonDecode(response.body)
-          : null;
-
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        final payload = decoded is Map<String, dynamic>
-            ? (decoded['data'] is Map<String, dynamic>
-                ? decoded['data'] as Map<String, dynamic>
-                : decoded)
-            : <String, dynamic>{};
-
-        final parsed = CompanyCodeModel.fromJson(payload);
-        _verifiedCompany = CompanyCodeModel(
-          companyCode: parsed.companyCode.isNotEmpty ? parsed.companyCode : code,
-          companyName: parsed.companyName,
-        );
-        return _verifiedCompany;
-      }
-
-      String message = 'Invalid company code (${response.statusCode})';
-      if (decoded is Map<String, dynamic>) {
-        message =
-            decoded['message']?.toString() ??
-            decoded['error']?.toString() ??
-            message;
-      }
-      _errorText = message;
-      return null;
-    } on TimeoutException {
-      _errorText = 'Request timed out. Please try again.';
-      return null;
-    } on SocketException {
-      _errorText = 'No internet connection.';
-      return null;
-    } on FormatException {
-      _errorText = 'Invalid response from server.';
-      return null;
-    } catch (_) {
-      _errorText = 'Unable to verify company code. Please try again.';
-      return null;
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      _verifiedCompany = CompanyCodeModel(companyCode: code);
+      return _verifiedCompany;
     } finally {
       _isLoading = false;
       notifyListeners();

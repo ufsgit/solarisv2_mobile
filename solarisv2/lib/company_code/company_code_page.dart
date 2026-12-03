@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
 import '../login/login_page.dart';
 import '../theme/app_theme.dart';
+import '../theme/responsive.dart';
 import '../widgets/pulsing_loader.dart';
 import 'company_code_viewmodel.dart';
 
@@ -110,12 +111,11 @@ class _CompanyCodePageState extends State<CompanyCodePage>
 
   @override
   Widget build(BuildContext context) {
-    final screenSize = MediaQuery.sizeOf(context);
-    final horizontalPadding = (screenSize.width * 0.06).clamp(16.0, 28.0);
-    final verticalPadding = (screenSize.height * 0.03).clamp(16.0, 32.0);
-    final lottieHeight = (screenSize.height * 0.21).clamp(130.0, 200.0);
-    final titleSize = (screenSize.width * 0.08).clamp(26.0, 34.0);
-    final sectionGap = (screenSize.height * 0.032).clamp(18.0, 32.0);
+    final horizontalPadding = Responsive.w(0.06, min: 16, max: 28);
+    final verticalPadding = Responsive.h(0.03, min: 16, max: 32);
+    final lottieHeight = Responsive.h(0.21, min: 130, max: 200);
+    final titleSize = Responsive.sp(32, min: 26, max: 34);
+    final sectionGap = Responsive.h(0.032, min: 18, max: 32);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -168,10 +168,7 @@ class _CompanyCodePageState extends State<CompanyCodePage>
                                 fit: BoxFit.contain,
                               ),
                               SizedBox(
-                                height: (screenSize.height * 0.01).clamp(
-                                  6.0,
-                                  12.0,
-                                ),
+                                height: Responsive.h(0.01, min: 6, max: 12),
                               ),
                               Text(
                                 'Solaris',
@@ -206,7 +203,7 @@ class _CompanyCodePageState extends State<CompanyCodePage>
                                 child: child,
                               );
                             },
-                            child: _buildCard(screenSize),
+                            child: _buildCard(),
                           ),
                         ),
                       ),
@@ -221,8 +218,8 @@ class _CompanyCodePageState extends State<CompanyCodePage>
     );
   }
 
-  Widget _buildCard(Size screenSize) {
-    final cardPadding = (screenSize.width * 0.06).clamp(18.0, 26.0);
+  Widget _buildCard() {
+    final cardPadding = Responsive.w(0.06, min: 18, max: 26);
     return Container(
       padding: EdgeInsets.all(cardPadding),
       decoration: BoxDecoration(
@@ -257,7 +254,7 @@ class _CompanyCodePageState extends State<CompanyCodePage>
             );
           },
           child: _verifiedCompanyCode == null
-              ? _buildCompanyCodeForm(screenSize)
+              ? _buildCompanyCodeForm()
               : LoginFormContent(
                   key: ValueKey(_verifiedCompanyCode),
                   companyCode: _verifiedCompanyCode!,
@@ -271,9 +268,9 @@ class _CompanyCodePageState extends State<CompanyCodePage>
     );
   }
 
-  Widget _buildCompanyCodeForm(Size screenSize) {
-    final fieldGap = (screenSize.height * 0.024).clamp(16.0, 24.0);
-    final buttonHeight = (screenSize.height * 0.064).clamp(48.0, 56.0);
+  Widget _buildCompanyCodeForm() {
+    final fieldGap = Responsive.h(0.024, min: 16, max: 24);
+    final buttonHeight = Responsive.h(0.064, min: 48, max: 56);
 
     return ListenableBuilder(
       key: const ValueKey('company_code_form'),
@@ -282,7 +279,7 @@ class _CompanyCodePageState extends State<CompanyCodePage>
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(height: (screenSize.height * 0.015).clamp(10.0, 20.0)),
+            SizedBox(height: Responsive.h(0.015, min: 10, max: 20)),
             TextField(
               controller: _codeController,
               focusNode: _focusNode,
