@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../follow_up/follow_up_page.dart';
 import '../theme/app_theme.dart';
+import '../theme/responsive.dart';
 
 class TodayPage extends StatefulWidget {
   const TodayPage({super.key});
@@ -164,44 +166,57 @@ class _TodayPageState extends State<TodayPage> {
   @override
   Widget build(BuildContext context) {
     final filtered = _filteredItems;
+    final hPad = Responsive.w(0.04, min: 14, max: 22);
+    final controlSize = Responsive.w(0.118, min: 42, max: 50);
+    final iconSize = Responsive.w(0.052, min: 18, max: 23);
 
     return Container(
       color: AppColors.surface,
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+            padding: EdgeInsets.fromLTRB(
+              hPad,
+              Responsive.h(0.016, min: 10, max: 18),
+              hPad,
+              Responsive.h(0.012, min: 8, max: 14),
+            ),
             child: Row(
               children: [
                 Expanded(
                   child: Container(
-                    height: 46,
+                    height: controlSize,
                     decoration: BoxDecoration(
                       color: AppColors.surfaceMuted,
-                      borderRadius: BorderRadius.circular(24),
+                      borderRadius: BorderRadius.circular(controlSize / 2),
                     ),
                     child: TextField(
                       controller: _searchController,
                       onChanged: (value) =>
                           setState(() => _searchQuery = value),
-                      decoration: const InputDecoration(
+                      style: TextStyle(
+                        fontSize: Responsive.sp(15, min: 13.5, max: 16.5),
+                      ),
+                      decoration: InputDecoration(
                         hintText: 'Search',
                         hintStyle: TextStyle(
                           color: AppColors.textSecondary,
-                          fontSize: 15,
+                          fontSize: Responsive.sp(15, min: 13.5, max: 16.5),
                         ),
                         prefixIcon: Icon(
                           Icons.search,
                           color: AppColors.textSecondary,
-                          size: 21,
+                          size: iconSize,
                         ),
                         border: InputBorder.none,
-                        contentPadding: EdgeInsets.symmetric(vertical: 12),
+                        contentPadding: EdgeInsets.symmetric(
+                          vertical: (controlSize - 22) / 2,
+                        ),
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
+                SizedBox(width: Responsive.w(0.025, min: 8, max: 14)),
                 Material(
                   color: _statusFilter == 'All'
                       ? AppColors.surfaceMuted
@@ -211,14 +226,14 @@ class _TodayPageState extends State<TodayPage> {
                     customBorder: const CircleBorder(),
                     onTap: _showFilterSheet,
                     child: SizedBox(
-                      width: 46,
-                      height: 46,
+                      width: controlSize,
+                      height: controlSize,
                       child: Icon(
                         Icons.tune,
                         color: _statusFilter == 'All'
                             ? AppColors.textPrimary
                             : AppColors.primaryDark,
-                        size: 20,
+                        size: iconSize,
                       ),
                     ),
                   ),
@@ -228,12 +243,14 @@ class _TodayPageState extends State<TodayPage> {
           ),
           Expanded(
             child: ListView.separated(
-              padding: const EdgeInsets.only(bottom: 110),
+              padding: EdgeInsets.only(
+                bottom: Responsive.h(0.13, min: 96, max: 124),
+              ),
               itemCount: filtered.length,
-              separatorBuilder: (_, _) => const Divider(
+              separatorBuilder: (_, _) => Divider(
                 height: 1,
-                indent: 16,
-                endIndent: 16,
+                indent: hPad,
+                endIndent: hPad,
                 color: AppColors.surfaceMuted,
               ),
               itemBuilder: (context, index) {
@@ -266,18 +283,47 @@ class _BookingRow extends StatelessWidget {
         ? const Color(0xFF6D28D9)
         : AppColors.primaryDark;
 
+    final hPad = Responsive.w(0.04, min: 14, max: 22);
+    final vPad = Responsive.h(0.014, min: 10, max: 16);
+    final avatarRadius = Responsive.w(0.056, min: 20, max: 25);
+    final arrowButtonSize = Responsive.w(0.072, min: 26, max: 32);
+    final arrowIconSize = Responsive.w(0.04, min: 14, max: 18);
+
     return InkWell(
-      onTap: () {},
+      onTap: () {
+        Navigator.of(context).push(
+          PageRouteBuilder<void>(
+            transitionDuration: const Duration(milliseconds: 490),
+            reverseTransitionDuration: const Duration(milliseconds: 280),
+            pageBuilder: (_, _, _) =>
+                FollowUpPage(leadName: item.name, initialStatus: item.status),
+            transitionsBuilder: (_, animation, _, child) {
+              final curved = CurvedAnimation(
+                parent: animation,
+                curve: Curves.easeInOutCubic,
+                reverseCurve: Curves.easeInOutCubic,
+              );
+              return SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(1, 0),
+                  end: Offset.zero,
+                ).animate(curved),
+                child: RepaintBoundary(child: child),
+              );
+            },
+          ),
+        );
+      },
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
         child: Row(
           children: [
             CircleAvatar(
-              radius: 22,
+              radius: avatarRadius,
               backgroundColor: avatarBg,
-              child: Icon(Icons.person, color: avatarFg, size: 22),
+              child: Icon(Icons.person, color: avatarFg, size: avatarRadius),
             ),
-            const SizedBox(width: 14),
+            SizedBox(width: Responsive.w(0.035, min: 12, max: 18)),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -286,8 +332,8 @@ class _BookingRow extends StatelessWidget {
                     item.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 16,
+                    style: TextStyle(
+                      fontSize: Responsive.sp(16, min: 14.5, max: 17.5),
                       fontWeight: FontWeight.w600,
                       color: AppColors.textPrimary,
                     ),
@@ -296,8 +342,8 @@ class _BookingRow extends StatelessWidget {
                   Row(
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: Responsive.w(0.022, min: 7, max: 10),
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
@@ -307,27 +353,9 @@ class _BookingRow extends StatelessWidget {
                         child: Text(
                           item.status,
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: Responsive.sp(12, min: 11, max: 13),
                             fontWeight: FontWeight.w600,
                             color: statusFg,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      const Icon(
-                        Icons.location_on_outlined,
-                        size: 14,
-                        color: AppColors.textSecondary,
-                      ),
-                      const SizedBox(width: 2),
-                      Expanded(
-                        child: Text(
-                          item.location,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: AppColors.textSecondary,
                           ),
                         ),
                       ),
@@ -342,31 +370,23 @@ class _BookingRow extends StatelessWidget {
               children: [
                 Text(
                   item.date,
-                  style: const TextStyle(
-                    fontSize: 12,
+                  style: TextStyle(
+                    fontSize: Responsive.sp(12, min: 11, max: 13),
                     color: AppColors.textSecondary,
                   ),
                 ),
                 const SizedBox(height: 6),
                 Container(
-                  constraints: const BoxConstraints(maxWidth: 120),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 3,
-                  ),
+                  width: arrowButtonSize,
+                  height: arrowButtonSize,
                   decoration: BoxDecoration(
-                    color: AppColors.primarySoft,
-                    borderRadius: BorderRadius.circular(12),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.primaryBorder),
                   ),
-                  child: Text(
-                    item.role,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primaryDark,
-                    ),
+                  child: Icon(
+                    Icons.arrow_forward_outlined,
+                    size: arrowIconSize,
+                    color: AppColors.primaryDark,
                   ),
                 ),
               ],
