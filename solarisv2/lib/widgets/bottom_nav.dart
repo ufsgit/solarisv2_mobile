@@ -5,6 +5,7 @@ import '../report/report_page.dart';
 import '../settings/settings_page.dart';
 import '../Home/home.dart';
 import '../theme/app_theme.dart';
+import '../theme/responsive.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -59,27 +60,27 @@ class _AppShellState extends State<AppShell> {
                         transitionsBuilder: (_, animation, _, child) {
                           final curved = CurvedAnimation(
                             parent: animation,
-                            curve: Curves.easeOutCubic,
-                            reverseCurve: Curves.easeInCubic,
+                            curve: Curves.easeInOutCubic,
+                            reverseCurve: Curves.easeInOutCubic,
                           );
                           return SlideTransition(
                             position: Tween<Offset>(
                               begin: const Offset(0, -1),
                               end: Offset.zero,
                             ).animate(curved),
-                            child: child,
+                            child: RepaintBoundary(child: child),
                           );
                         },
                       ),
                     );
                   },
-                  child: const SizedBox(
-                    width: 40,
-                    height: 40,
+                  child: SizedBox(
+                    width: Responsive.w(0.102, min: 36, max: 44),
+                    height: Responsive.w(0.102, min: 36, max: 44),
                     child: Icon(
                       Icons.add,
                       color: AppColors.primaryDark,
-                      size: 22,
+                      size: Responsive.w(0.056, min: 20, max: 24),
                     ),
                   ),
                 ),
@@ -127,12 +128,12 @@ class _FloatingBottomNavState extends State<_FloatingBottomNav> {
 
   static const List<_NavItemData> _items = [
     _NavItemData(
-      label: 'Dashboard',
+      label: 'leads',
       icon: Icons.bar_chart_rounded,
       activeIcon: Icons.bar_chart_rounded,
     ),
     _NavItemData(
-      label: 'Lead',
+      label: 'Dashboard',
       icon: Icons.today_outlined,
       activeIcon: Icons.today_outlined,
     ),
