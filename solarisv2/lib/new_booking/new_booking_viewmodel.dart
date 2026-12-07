@@ -1,10 +1,18 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import '../api/api.dart';
 import 'new_booking_model.dart';
 
 class NewBookingViewModel extends ChangeNotifier {
   bool _contactExpanded = true;
   bool _statusExpanded = true;
   bool _orgExpanded = true;
+
+  bool _isSaving = false;
+  String? _errorMessage;
 
   String _status = 'New';
   LeadPriority _priority = LeadPriority.medium;
@@ -21,6 +29,9 @@ class NewBookingViewModel extends ChangeNotifier {
   bool get contactExpanded => _contactExpanded;
   bool get statusExpanded => _statusExpanded;
   bool get orgExpanded => _orgExpanded;
+
+  bool get isSaving => _isSaving;
+  String? get errorMessage => _errorMessage;
 
   String get status => _status;
   LeadPriority get priority => _priority;
@@ -42,12 +53,14 @@ class NewBookingViewModel extends ChangeNotifier {
   ];
 
   static const List<String> companyOptions = [
+    'Solaris Energy Pvt Ltd',
     'Solaris Energy',
     'Solaris Tech',
     'GreenGrid Corp',
   ];
 
   static const List<String> branchOptions = [
+    'Head Office',
     'Karunagappally',
     'Chevayur',
     'Balussery',
@@ -63,6 +76,7 @@ class NewBookingViewModel extends ChangeNotifier {
   ];
 
   static const List<String> enquiryOptions = [
+    'Solar Rooftop 5kW',
     'On-Grid Solar',
     'Off-Grid Solar',
     'Hybrid System',
@@ -70,6 +84,7 @@ class NewBookingViewModel extends ChangeNotifier {
   ];
 
   static const List<String> userOptions = [
+    'Admin User',
     'Coordinator Officer 1',
     'Sudheesh A.S',
     'Rehim',
@@ -170,5 +185,85 @@ class NewBookingViewModel extends ChangeNotifier {
       assignedTo: _assignedTo,
       viewers: List<String>.from(_viewers),
     );
+  }
+
+  Future<NewBookingModel?> saveLead({
+    required String name,
+    required String phone,
+    required String email,
+    required String address,
+  }) async {
+    final booking = buildBooking(
+      name: name,
+      phone: phone,
+      email: email,
+      address: address,
+    );
+
+    if (booking.name.isEmpty) {
+      _errorMessage = 'Please enter lead name';
+      notifyListeners();
+      return null;
+    }
+
+    if (booking.phone.isEmpty) {
+      _errorMessage = 'Please enter phone number';
+      notifyListeners();
+      return null;
+    }
+
+    _errorMessage = null;
+    _isSaving = true;
+    notifyListeners();
+
+    try {
+      final response = await http
+          .post(
+            Uri.parse(Api.add_lead),
+            headers: const {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode(booking.toAddLeadJson()),
+          )
+          .timeout(const Duration(seconds: 15));
+
+      if (response.statusCode == 408 || response.statusCode == 504) {
+        _errorMessage = 'Server timeout. Please try again.';
+        return null;
+      }
+
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return booking;
+      }
+
+      final decoded = response.body.trim().isNotEmpty
+          ? jsonDecode(response.body)
+          : null;
+      String message = 'Failed to add lead (${response.statusCode})';
+      if (decoded is Map<String, dynamic>) {
+        message =
+            decoded['message']?.toString() ??
+            decoded['error']?.toString() ??
+            message;
+      }
+      _errorMessage = message;
+      return null;
+    } on TimeoutException {
+      _errorMessage = 'Server timeout. Please try again.';
+      return null;
+    } on SocketException {
+      _errorMessage = 'No internet connection.';
+      return null;
+    } on FormatException {
+      _errorMessage = 'Invalid response from server.';
+      return null;
+    } catch (_) {
+      _errorMessage = 'Unable to add lead. Please try again.';
+      return null;
+    } finally {
+      _isSaving = false;
+      notifyListeners();
+    }
   }
 }

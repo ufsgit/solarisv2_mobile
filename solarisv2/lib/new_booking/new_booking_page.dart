@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../theme/responsive.dart';
+import '../widgets/pulsing_loader.dart';
 import 'new_booking_model.dart';
 import 'new_booking_viewmodel.dart';
 
@@ -171,22 +172,29 @@ class _NewBookingPageState extends State<NewBookingPage> {
     return '$dd/$mm/$yyyy  ${hour12.toString().padLeft(2, '0')}:$min $period';
   }
 
-  void _save() {
-    final booking = _viewModel.buildBooking(
+  Future<void> _save() async {
+    FocusScope.of(context).unfocus();
+    final saved = await _viewModel.saveLead(
       name: _nameController.text,
       phone: _phoneController.text,
       email: _emailController.text,
       address: _addressController.text,
     );
-    Navigator.of(context).pop(booking);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          booking.name.isEmpty
-              ? 'New lead saved'
-              : 'Saved lead for ${booking.name}',
+    if (!mounted) return;
+
+    if (saved == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(_viewModel.errorMessage ?? 'Failed to add lead'),
+          backgroundColor: const Color(0xFFDC2626),
         ),
-      ),
+      );
+      return;
+    }
+
+    Navigator.of(context).pop(saved);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Saved lead for ${saved.name}')),
     );
   }
 
@@ -232,25 +240,34 @@ class _NewBookingPageState extends State<NewBookingPage> {
         actions: [
           Padding(
             padding: EdgeInsets.only(right: m.pagePaddingH),
-            child: FilledButton(
-              onPressed: _save,
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                shape: const StadiumBorder(),
-                padding: EdgeInsets.symmetric(
-                  horizontal: m.cardPaddingH,
-                  vertical: 15,
-                ),
-                minimumSize: Size.zero,
-              ),
-              child: Text(
-                'Save',
-                style: TextStyle(
-                  fontSize: m.bodyFont,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                ),
-              ),
+            child: ListenableBuilder(
+              listenable: _viewModel,
+              builder: (context, _) {
+                return FilledButton(
+                  onPressed: _viewModel.isSaving ? null : _save,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    disabledBackgroundColor:
+                        AppColors.primary.withValues(alpha: 0.7),
+                    shape: const StadiumBorder(),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: m.cardPaddingH,
+                      vertical: 15,
+                    ),
+                    minimumSize: Size.zero,
+                  ),
+                  child: _viewModel.isSaving
+                      ? const PulsingLoader(dotSize: 6, spacing: 4)
+                      : Text(
+                          'Save',
+                          style: TextStyle(
+                            fontSize: m.bodyFont,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                );
+              },
             ),
           ),
         ],

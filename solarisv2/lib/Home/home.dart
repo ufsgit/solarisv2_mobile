@@ -305,14 +305,14 @@ class _BookingRow extends StatelessWidget {
               );
               return SlideTransition(
                 position: Tween<Offset>(
-                  begin: const Offset(1, 0),
+                  begin: const Offset(1, 0),    
                   end: Offset.zero,
                 ).animate(curved),
                 child: RepaintBoundary(child: child),
               );
             },
           ),
-        );
+        );      
       },
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
