@@ -17,9 +17,9 @@ class _AppShellState extends State<AppShell> {
   int _selectedIndex = 0;
 
   static const List<Widget> _pages = [
-    TodayPage(),
-    DashboardPage(),
     ReportPage(),
+    DashboardPage(),
+    TodayPage(),
     SettingsPage(),
   ];
 
