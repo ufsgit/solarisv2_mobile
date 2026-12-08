@@ -2,110 +2,45 @@ import 'package:flutter/material.dart';
 import '../follow_up/follow_up_page.dart';
 import '../theme/app_theme.dart';
 import '../theme/responsive.dart';
+import '../widgets/pulsing_loader.dart';
+import 'home_model.dart';
+import 'home_viewmodel.dart';
 
-class TodayPage extends StatefulWidget {
-  const TodayPage({super.key});
+class HomePage extends StatefulWidget {
+  const HomePage({super.key});
 
   @override
-  State<TodayPage> createState() => _TodayPageState();
+  State<HomePage> createState() => _HomePageState();
 }
 
-class _TodayPageState extends State<TodayPage> {
+class _HomePageState extends State<HomePage> {
+  final HomeViewModel _viewModel = HomeViewModel();
   final TextEditingController _searchController = TextEditingController();
-  String _searchQuery = '';
-  String _statusFilter = 'All';
+  final ScrollController _scrollController = ScrollController();
 
-  static const List<_BookingItem> _items = [
-    _BookingItem(
-      name: 'a',
-      status: 'New',
-      location: 'Karunagappally',
-      date: '12/02/2026',
-      role: 'Branch Head - ...',
-    ),
-    _BookingItem(
-      name: 'testing',
-      status: 'New',
-      location: 'Chevayur',
-      date: '30/11/2026',
-      role: 'Branch Head - ...',
-    ),
-    _BookingItem(
-      name: 'test',
-      status: 'New',
-      location: 'Balussery',
-      date: '30/11/2026',
-      role: 'Branch Head - ...',
-    ),
-    _BookingItem(
-      name: 'Gh',
-      status: 'New',
-      location: 'Malappuram',
-      date: '28/11/2026',
-      role: 'customer',
-    ),
-    _BookingItem(
-      name: 'Rehim',
-      status: 'Scheduled',
-      location: 'Chalakudy',
-      date: '29/11/2026',
-      role: 'Branch Hea...',
-    ),
-    _BookingItem(
-      name: 'midfun',
-      status: 'Scheduled',
-      location: 'Anchal',
-      date: '10/12/2026',
-      role: 'Branch Hea...',
-    ),
-    _BookingItem(
-      name: 'Shan',
-      status: 'New',
-      location: 'Chevayur',
-      date: '28/11/2026',
-      role: 'Branch Head - ...',
-    ),
-    _BookingItem(
-      name: 'test',
-      status: 'New',
-      location: 'Ambalapuzha',
-      date: '27/11/2026',
-      role: 'Company Exec...',
-    ),
-    _BookingItem(
-      name: 'Sudheesh A.S',
-      status: 'New',
-      location: 'Ambalapuzha',
-      date: '27/11/2026',
-      role: 'Company Exec...',
-    ),
-    _BookingItem(
-      name: 'Arun',
-      status: 'Scheduled',
-      location: 'Ayur',
-      date: '26/11/2026',
-      role: 'Branch Hea...',
-    ),
-  ];
-
-  List<_BookingItem> get _filteredItems {
-    return _items.where((item) {
-      final matchesStatus =
-          _statusFilter == 'All' || item.status == _statusFilter;
-      final q = _searchQuery.trim().toLowerCase();
-      final matchesQuery =
-          q.isEmpty ||
-          item.name.toLowerCase().contains(q) ||
-          item.location.toLowerCase().contains(q) ||
-          item.role.toLowerCase().contains(q);
-      return matchesStatus && matchesQuery;
-    }).toList();
+  @override
+  void initState() {
+    super.initState();
+    _viewModel.loadLeads();
+    _scrollController.addListener(_onScroll);
   }
 
   @override
   void dispose() {
+    _scrollController
+      ..removeListener(_onScroll)
+      ..dispose();
     _searchController.dispose();
+    _viewModel.dispose();
     super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    if (position.pixels >= position.maxScrollExtent - 160) {
+      _viewModel.loadMore();
+    }
   }
 
   void _showFilterSheet() {
@@ -134,8 +69,8 @@ class _TodayPageState extends State<TodayPage> {
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 10,
-                  children: ['All', 'New', 'Scheduled'].map((status) {
-                    final selected = _statusFilter == status;
+                  children: _viewModel.availableStatuses.map((status) {
+                    final selected = _viewModel.statusFilter == status;
                     return ChoiceChip(
                       label: Text(status),
                       selected: selected,
@@ -149,7 +84,7 @@ class _TodayPageState extends State<TodayPage> {
                             : FontWeight.w500,
                       ),
                       onSelected: (_) {
-                        setState(() => _statusFilter = status);
+                        _viewModel.setStatusFilter(status);
                         Navigator.pop(context);
                       },
                     );
@@ -165,123 +100,201 @@ class _TodayPageState extends State<TodayPage> {
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _filteredItems;
     final hPad = Responsive.w(0.04, min: 14, max: 22);
     final controlSize = Responsive.w(0.118, min: 42, max: 50);
     final iconSize = Responsive.w(0.052, min: 18, max: 23);
 
-    return Container(
-      color: AppColors.surface,
-      child: Column(
-        children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              hPad,
-              Responsive.h(0.016, min: 10, max: 18),
-              hPad,
-              Responsive.h(0.012, min: 8, max: 14),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Container(
-                    height: controlSize,
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceMuted,
-                      borderRadius: BorderRadius.circular(controlSize / 2),
-                    ),
-                    child: TextField(
-                      controller: _searchController,
-                      onChanged: (value) =>
-                          setState(() => _searchQuery = value),
-                      style: TextStyle(
-                        fontSize: Responsive.sp(15, min: 13.5, max: 16.5),
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'Search',
-                        hintStyle: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: Responsive.sp(15, min: 13.5, max: 16.5),
-                        ),
-                        prefixIcon: Icon(
-                          Icons.search,
-                          color: AppColors.textSecondary,
-                          size: iconSize,
-                        ),
-                        border: InputBorder.none,
-                        contentPadding: EdgeInsets.symmetric(
-                          vertical: (controlSize - 22) / 2,
-                        ),
-                      ),
-                    ),
-                  ),
+    return ListenableBuilder(
+      listenable: _viewModel,
+      builder: (context, _) {
+        final filtered = _viewModel.filteredLeads;
+
+        return Container(
+          color: AppColors.surface,
+          child: Column(
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  hPad,
+                  Responsive.h(0.016, min: 10, max: 18),
+                  hPad,
+                  Responsive.h(0.012, min: 8, max: 14),
                 ),
-                SizedBox(width: Responsive.w(0.025, min: 8, max: 14)),
-                Material(
-                  color: _statusFilter == 'All'
-                      ? AppColors.surfaceMuted
-                      : AppColors.primaryLight,
-                  shape: const CircleBorder(),
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: _showFilterSheet,
-                    child: SizedBox(
-                      width: controlSize,
-                      height: controlSize,
-                      child: Icon(
-                        Icons.tune,
-                        color: _statusFilter == 'All'
-                            ? AppColors.textPrimary
-                            : AppColors.primaryDark,
-                        size: iconSize,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        height: controlSize,
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceMuted,
+                          borderRadius: BorderRadius.circular(controlSize / 2),
+                        ),
+                        child: TextField(
+                          controller: _searchController,
+                          onChanged: _viewModel.setSearchQuery,
+                          style: TextStyle(
+                            fontSize: Responsive.sp(15, min: 13.5, max: 16.5),
+                          ),
+                          decoration: InputDecoration(
+                            hintText: 'Search',
+                            hintStyle: TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: Responsive.sp(15, min: 13.5, max: 16.5),
+                            ),
+                            prefixIcon: Icon(
+                              Icons.search,
+                              color: AppColors.textSecondary,
+                              size: iconSize,
+                            ),
+                            border: InputBorder.none,
+                            contentPadding: EdgeInsets.symmetric(
+                              vertical: (controlSize - 22) / 2,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                    SizedBox(width: Responsive.w(0.025, min: 8, max: 14)),
+                    Material(
+                      color: _viewModel.statusFilter == 'All'
+                          ? AppColors.surfaceMuted
+                          : AppColors.primaryLight,
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: _showFilterSheet,
+                        child: SizedBox(
+                          width: controlSize,
+                          height: controlSize,
+                          child: Icon(
+                            Icons.tune,
+                            color: _viewModel.statusFilter == 'All'
+                                ? AppColors.textPrimary
+                                : AppColors.primaryDark,
+                            size: iconSize,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ListView.separated(
-              padding: EdgeInsets.only(
-                bottom: Responsive.h(0.13, min: 96, max: 124),
               ),
-              itemCount: filtered.length,
-              separatorBuilder: (_, _) => Divider(
-                height: 1,
-                indent: hPad,
-                endIndent: hPad,
-                color: AppColors.surfaceMuted,
-              ),
-              itemBuilder: (context, index) {
-                return _BookingRow(item: filtered[index]);
-              },
-            ),
+              Expanded(child: _buildBody(filtered, hPad)),
+            ],
           ),
-        ],
+        );
+      },
+    );
+  }
+
+  Widget _buildBody(List<LeadItem> filtered, double hPad) {
+    if (_viewModel.isLoading && filtered.isEmpty) {
+      return const Center(
+        child: PulsingLoader(color: AppColors.primary, dotSize: 10),
+      );
+    }
+
+    if (_viewModel.errorMessage != null && filtered.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: hPad * 1.5),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.cloud_off_rounded,
+                size: 40,
+                color: AppColors.textMuted,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                _viewModel.errorMessage!,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: Responsive.sp(14.5, min: 13, max: 16),
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 14),
+              FilledButton(
+                onPressed: () => _viewModel.loadLeads(refresh: true),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  shape: const StadiumBorder(),
+                ),
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (filtered.isEmpty) {
+      return RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: () => _viewModel.loadLeads(refresh: true),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            SizedBox(height: Responsive.h(0.22, min: 120, max: 200)),
+            Center(
+              child: Text(
+                'No leads found',
+                style: TextStyle(
+                  fontSize: Responsive.sp(15, min: 13.5, max: 16.5),
+                  color: AppColors.textSecondary,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final showBottomLoader = _viewModel.isLoadingMore;
+    final itemCount = filtered.length + (showBottomLoader ? 1 : 0);
+
+    return RefreshIndicator(
+      color: AppColors.primary,
+      onRefresh: () => _viewModel.loadLeads(refresh: true),
+      child: ListView.separated(
+        controller: _scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.only(bottom: Responsive.h(0.13, min: 96, max: 124)),
+        itemCount: itemCount,
+        separatorBuilder: (_, _) => Divider(
+          height: 1,
+          indent: hPad,
+          endIndent: hPad,
+          color: AppColors.surfaceMuted,
+        ),
+        itemBuilder: (context, index) {
+          if (index >= filtered.length) {
+            return const Padding(
+              padding: EdgeInsets.symmetric(vertical: 18),
+              child: Center(
+                child: PulsingLoader(color: AppColors.primary, dotSize: 8),
+              ),
+            );
+          }
+          return _LeadRow(item: filtered[index]);
+        },
       ),
     );
   }
 }
 
-class _BookingRow extends StatelessWidget {
-  const _BookingRow({required this.item});
+class _LeadRow extends StatelessWidget {
+  const _LeadRow({required this.item});
 
-  final _BookingItem item;
+  final LeadItem item;
 
   @override
   Widget build(BuildContext context) {
-    final isScheduled = item.status == 'Scheduled';
-    final avatarBg = isScheduled
-        ? const Color(0xFFEDE9FE)
-        : AppColors.primaryLight;
-    final avatarFg = isScheduled ? const Color(0xFF7C3AED) : AppColors.primary;
-    final statusBg = isScheduled
-        ? const Color(0xFFEDE9FE)
-        : AppColors.primaryLight;
-    final statusFg = isScheduled
-        ? const Color(0xFF6D28D9)
-        : AppColors.primaryDark;
+    final badgeColor = item.statusColor;
+    final badgeBg = badgeColor.withValues(alpha: 0.14);
 
     final hPad = Responsive.w(0.04, min: 14, max: 22);
     final vPad = Responsive.h(0.014, min: 10, max: 16);
@@ -295,8 +308,11 @@ class _BookingRow extends StatelessWidget {
           PageRouteBuilder<void>(
             transitionDuration: const Duration(milliseconds: 490),
             reverseTransitionDuration: const Duration(milliseconds: 280),
-            pageBuilder: (_, _, _) =>
-                FollowUpPage(leadName: item.name, initialStatus: item.status),
+            pageBuilder: (_, _, _) => FollowUpPage(
+              leadName: item.leadName,
+              phone: item.fullPhone,
+              initialStatus: item.statusName,
+            ),
             transitionsBuilder: (_, animation, _, child) {
               final curved = CurvedAnimation(
                 parent: animation,
@@ -305,14 +321,14 @@ class _BookingRow extends StatelessWidget {
               );
               return SlideTransition(
                 position: Tween<Offset>(
-                  begin: const Offset(1, 0),    
+                  begin: const Offset(1, 0),
                   end: Offset.zero,
                 ).animate(curved),
                 child: RepaintBoundary(child: child),
               );
             },
           ),
-        );      
+        );
       },
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
@@ -320,8 +336,8 @@ class _BookingRow extends StatelessWidget {
           children: [
             CircleAvatar(
               radius: avatarRadius,
-              backgroundColor: avatarBg,
-              child: Icon(Icons.person, color: avatarFg, size: avatarRadius),
+              backgroundColor: badgeBg,
+              child: Icon(Icons.person, color: badgeColor, size: avatarRadius),
             ),
             SizedBox(width: Responsive.w(0.035, min: 12, max: 18)),
             Expanded(
@@ -329,7 +345,7 @@ class _BookingRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    item.name,
+                    item.leadName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -347,15 +363,15 @@ class _BookingRow extends StatelessWidget {
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: statusBg,
+                          color: badgeBg,
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          item.status,
+                          item.statusName,
                           style: TextStyle(
                             fontSize: Responsive.sp(12, min: 11, max: 13),
                             fontWeight: FontWeight.w600,
-                            color: statusFg,
+                            color: badgeColor,
                           ),
                         ),
                       ),
@@ -369,7 +385,7 @@ class _BookingRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  item.date,
+                  item.dateAdded,
                   style: TextStyle(
                     fontSize: Responsive.sp(12, min: 11, max: 13),
                     color: AppColors.textSecondary,
@@ -396,20 +412,4 @@ class _BookingRow extends StatelessWidget {
       ),
     );
   }
-}
-
-class _BookingItem {
-  const _BookingItem({
-    required this.name,
-    required this.status,
-    required this.location,
-    required this.date,
-    required this.role,
-  });
-
-  final String name;
-  final String status;
-  final String location;
-  final String date;
-  final String role;
 }

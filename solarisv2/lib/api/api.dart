@@ -9,4 +9,5 @@ class Api {
 
   static const String login = '$baseUrl/api/mobile/auth/mobile_login';
   static const String add_lead = '$baseUrl/api/shared/leads';
+  static const String leads = '$baseUrl/api/mobile/leads';
 }

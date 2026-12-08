@@ -4,12 +4,15 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../api/api.dart';
+import '../services/token_storage.dart';
 import 'login_model.dart';
 
 class LoginViewModel extends ChangeNotifier {
-  LoginViewModel({required this.companyCode});
+  LoginViewModel({required this.companyCode, TokenStorage? tokenStorage})
+    : _tokenStorage = tokenStorage ?? TokenStorage.instance;
 
   final String companyCode;
+  final TokenStorage _tokenStorage;
 
   bool _obscurePassword = true;
   bool _rememberMe = true;
@@ -95,11 +98,14 @@ class LoginViewModel extends ChangeNotifier {
       if (response.statusCode >= 200 && response.statusCode < 300) {
         final payload = decoded is Map<String, dynamic>
             ? (decoded['data'] is Map<String, dynamic>
-                ? decoded['data'] as Map<String, dynamic>
-                : decoded)
+                  ? decoded['data'] as Map<String, dynamic>
+                  : decoded)
             : <String, dynamic>{};
 
         _loginResponse = LoginResponse.fromJson(payload);
+        if (_loginResponse!.token.isNotEmpty) {
+          await _tokenStorage.saveToken(_loginResponse!.token);
+        }
         return true;
       }
 

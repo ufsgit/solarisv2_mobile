@@ -1,8 +1,33 @@
 import 'package:flutter/material.dart';
+import '../company_code/company_code_page.dart';
 import '../theme/app_theme.dart';
+import 'settings_viewmodel.dart';
 
-class SettingsPage extends StatelessWidget {
+class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  final SettingsViewModel _viewModel = SettingsViewModel();
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleLogout() async {
+    await _viewModel.logout();
+    if (!mounted) return;
+
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const CompanyCodePage()),
+      (_) => false,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -75,15 +100,20 @@ class SettingsPage extends StatelessWidget {
             onTap: () {},
           ),
           const SizedBox(height: 14),
-          _SettingsActionCard(
-            icon: Icons.logout_rounded,
-            iconColor: const Color(0xFFDC2626),
-            iconBackground: const Color(0xFFFEF2F2),
-            title: 'Log out',
-            titleColor: const Color(0xFFDC2626),
-            trailingIcon: Icons.arrow_forward_rounded,
-            trailingColor: const Color(0xFFDC2626),
-            onTap: () {},
+          ListenableBuilder(
+            listenable: _viewModel,
+            builder: (context, _) {
+              return _SettingsActionCard(
+                icon: Icons.logout_rounded,
+                iconColor: const Color(0xFFDC2626),
+                iconBackground: const Color(0xFFFEF2F2),
+                title: 'Log out',
+                titleColor: const Color(0xFFDC2626),
+                trailingIcon: Icons.arrow_forward_rounded,
+                trailingColor: const Color(0xFFDC2626),
+                onTap: _viewModel.isLoggingOut ? () {} : _handleLogout,
+              );
+            },
           ),
         ],
       ),

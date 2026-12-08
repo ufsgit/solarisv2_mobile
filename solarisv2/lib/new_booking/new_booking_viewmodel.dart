@@ -4,9 +4,14 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../api/api.dart';
+import '../services/token_storage.dart';
 import 'new_booking_model.dart';
 
 class NewBookingViewModel extends ChangeNotifier {
+  NewBookingViewModel({TokenStorage? tokenStorage})
+      : _tokenStorage = tokenStorage ?? TokenStorage.instance;
+
+  final TokenStorage _tokenStorage;
   bool _contactExpanded = true;
   bool _statusExpanded = true;
   bool _orgExpanded = true;
@@ -217,12 +222,15 @@ class NewBookingViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
+      final token = await _tokenStorage.getToken();
       final response = await http
           .post(
             Uri.parse(Api.add_lead),
-            headers: const {
+            headers: {
               'Content-Type': 'application/json',
               'Accept': 'application/json',
+              if (token != null && token.isNotEmpty)
+                'Authorization': 'Bearer $token',
             },
             body: jsonEncode(booking.toAddLeadJson()),
           )

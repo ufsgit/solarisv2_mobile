@@ -1,14 +1,21 @@
 import 'package:flutter/material.dart';
 import 'company_code/company_code_page.dart';
+import 'services/token_storage.dart';
 import 'theme/app_theme.dart';
 import 'theme/responsive.dart';
+import 'widgets/bottom_nav.dart';
 
-void main() {
-  runApp(const MyApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final token = await TokenStorage.instance.getToken();
+  final hasToken = token != null && token.isNotEmpty;
+  runApp(MyApp(isLoggedIn: hasToken));
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, required this.isLoggedIn});
+
+  final bool isLoggedIn;
 
   @override
   Widget build(BuildContext context) {
@@ -20,7 +27,7 @@ class MyApp extends StatelessWidget {
         Responsive.init(context);
         return child ?? const SizedBox.shrink();
       },
-      home: const CompanyCodePage(),
+      home: isLoggedIn ? const AppShell() : const CompanyCodePage(),
     );
   }
 }
