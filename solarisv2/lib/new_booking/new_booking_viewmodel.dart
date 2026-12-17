@@ -9,7 +9,7 @@ import 'new_booking_model.dart';
 
 class NewBookingViewModel extends ChangeNotifier {
   NewBookingViewModel({TokenStorage? tokenStorage})
-      : _tokenStorage = tokenStorage ?? TokenStorage.instance;
+    : _tokenStorage = tokenStorage ?? TokenStorage.instance;
 
   final TokenStorage _tokenStorage;
   bool _contactExpanded = true;
@@ -27,9 +27,8 @@ class NewBookingViewModel extends ChangeNotifier {
   String? _company;
   String? _branch;
   String? _department;
-  String? _enquiryFor;
+  final List<String> _enquiryFor = [];
   String? _assignedTo;
-  final List<String> _viewers = [];
 
   bool get contactExpanded => _contactExpanded;
   bool get statusExpanded => _statusExpanded;
@@ -46,9 +45,10 @@ class NewBookingViewModel extends ChangeNotifier {
   String? get company => _company;
   String? get branch => _branch;
   String? get department => _department;
-  String? get enquiryFor => _enquiryFor;
+  List<String> get enquiryFor => List.unmodifiable(_enquiryFor);
+  String? get enquiryForSummary =>
+      _enquiryFor.isEmpty ? null : _enquiryFor.join(', ');
   String? get assignedTo => _assignedTo;
-  List<String> get viewers => List.unmodifiable(_viewers);
 
   static const List<String> statusOptions = [
     'New',
@@ -146,25 +146,15 @@ class NewBookingViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setEnquiryFor(String value) {
-    _enquiryFor = value;
+  void setEnquiryForList(List<String> values) {
+    _enquiryFor
+      ..clear()
+      ..addAll(values);
     notifyListeners();
   }
 
   void setAssignedTo(String value) {
     _assignedTo = value;
-    notifyListeners();
-  }
-
-  void addViewer(String user) {
-    if (!_viewers.contains(user)) {
-      _viewers.add(user);
-      notifyListeners();
-    }
-  }
-
-  void removeViewer(String user) {
-    _viewers.remove(user);
     notifyListeners();
   }
 
@@ -186,9 +176,8 @@ class NewBookingViewModel extends ChangeNotifier {
       company: _company,
       branch: _branch,
       department: _department,
-      enquiryFor: _enquiryFor,
+      enquiryFor: List<String>.from(_enquiryFor),
       assignedTo: _assignedTo,
-      viewers: List<String>.from(_viewers),
     );
   }
 

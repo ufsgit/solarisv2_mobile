@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import '../dashboard/dashboard_page.dart';
-import '../new_booking/new_booking_page.dart';
+import '../new_booking/new_booking_page_view.dart';
 import '../report/report_page.dart';
 import '../settings/settings_page.dart';
-import '../Home/home.dart';
+import '../Home/home_view.dart';
 import '../theme/app_theme.dart';
 import '../theme/responsive.dart';
 
@@ -15,13 +15,14 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
+  final GlobalKey<HomePageState> _homeKey = GlobalKey<HomePageState>();
   int _selectedIndex = 0;
 
-  static const List<Widget> _pages = [
-    HomePage(),
-    DashboardPage(),
-    ReportPage(),
-    SettingsPage(),
+  late final List<Widget> _pages = [
+    HomePage(key: _homeKey),
+    const DashboardPage(),
+    const ReportPage(),
+    const SettingsPage(),
   ];
 
   @override
@@ -49,8 +50,8 @@ class _AppShellState extends State<AppShell> {
                 shape: const CircleBorder(),
                 child: InkWell(
                   customBorder: const CircleBorder(),
-                  onTap: () {
-                    Navigator.of(context).push(
+                  onTap: () async {
+                    await Navigator.of(context).push(
                       PageRouteBuilder<void>(
                         transitionDuration: const Duration(milliseconds: 420),
                         reverseTransitionDuration: const Duration(
@@ -73,6 +74,7 @@ class _AppShellState extends State<AppShell> {
                         },
                       ),
                     );
+                    _homeKey.currentState?.refreshLeads();
                   },
                   child: SizedBox(
                     width: Responsive.w(0.102, min: 36, max: 44),
@@ -103,7 +105,13 @@ class _AppShellState extends State<AppShell> {
               top: false,
               child: _FloatingBottomNav(
                 selectedIndex: _selectedIndex,
-                onTap: (index) => setState(() => _selectedIndex = index),
+                onTap: (index) {
+                  final returningToLeads = _selectedIndex != 0 && index == 0;
+                  setState(() => _selectedIndex = index);
+                  if (returningToLeads) {
+                    _homeKey.currentState?.refreshLeads();
+                  }
+                },
               ),
             ),
           ),

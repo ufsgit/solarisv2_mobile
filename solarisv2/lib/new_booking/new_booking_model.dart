@@ -2,10 +2,10 @@ enum LeadPriority { low, medium, high }
 
 extension LeadPriorityX on LeadPriority {
   String get apiName => switch (this) {
-        LeadPriority.low => 'Low',
-        LeadPriority.medium => 'Medium',
-        LeadPriority.high => 'High',
-      };
+    LeadPriority.low => 'Low',
+    LeadPriority.medium => 'Medium',
+    LeadPriority.high => 'High',
+  };
 }
 
 class NewBookingModel {
@@ -23,9 +23,8 @@ class NewBookingModel {
     this.company,
     this.branch,
     this.department,
-    this.enquiryFor,
+    this.enquiryFor = const [],
     this.assignedTo,
-    this.viewers = const [],
   });
 
   final String name;
@@ -41,9 +40,8 @@ class NewBookingModel {
   final String? company;
   final String? branch;
   final String? department;
-  final String? enquiryFor;
+  final List<String> enquiryFor;
   final String? assignedTo;
-  final List<String> viewers;
 
   String? get formattedFollowUpDate {
     if (!followUpEnabled || followUpDateTime == null) return null;
@@ -70,8 +68,7 @@ class NewBookingModel {
       if (branch != null && branch!.isNotEmpty) 'branchName': branch,
       if (department != null && department!.isNotEmpty)
         'departmentName': department,
-      if (enquiryFor != null && enquiryFor!.isNotEmpty)
-        'enquiryForName': enquiryFor,
+      if (enquiryFor.isNotEmpty) 'enquiryForName': enquiryFor.join(', '),
       'statusName': status,
       'statusTypeName': statusType,
       'priorityName': priority.apiName,
