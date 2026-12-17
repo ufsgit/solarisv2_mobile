@@ -11,4 +11,9 @@ class Api {
   static const String login = '$baseUrl/api/mobile/auth/mobile_login';
   static const String add_lead = '$baseUrl/api/shared/leads';
   static const String leads = '$baseUrl/api/mobile/leads';
+  static const String defaultEnquiryFor = '$baseUrl/api/web/enquiry-for';
+  static const String leadCustomFields =
+      '$baseUrl/api/shared/leads/custom-fields';
+  static const String dropdown = '$baseUrl/api/shared/dropdown';
+  static const String statusRules = '$baseUrl/api/web/status';
 }

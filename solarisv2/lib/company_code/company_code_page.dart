@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lottie/lottie.dart';
 import '../login/login_page.dart';
 import '../theme/app_theme.dart';
 import '../theme/responsive.dart';
 import '../widgets/pulsing_loader.dart';
+import '../widgets/tactile_scale.dart';
 import 'company_code_viewmodel.dart';
 
 class CompanyCodePage extends StatefulWidget {
@@ -100,9 +102,11 @@ class _CompanyCodePageState extends State<CompanyCodePage>
     if (!mounted) return;
 
     if (verified == null) {
+      HapticFeedback.mediumImpact();
       _shakeController.forward(from: 0);
       return;
     }
+    HapticFeedback.lightImpact();
 
     setState(() {
       _verifiedCompanyCode = verified.companyCode;
@@ -145,69 +149,78 @@ class _CompanyCodePageState extends State<CompanyCodePage>
             ),
           ),
           SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.symmetric(
-                  horizontal: horizontalPadding,
-                  vertical: verticalPadding,
-                ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      FadeTransition(
-                        opacity: _titleFade,
-                        child: SlideTransition(
-                          position: _titleSlide,
-                          child: Column(
-                            children: [
-                              Lottie.asset(
-                                'assets/animations/solar_windmills.json',
-                                height: lottieHeight,
-                                fit: BoxFit.contain,
-                              ),
-                              SizedBox(
-                                height: Responsive.h(0.01, min: 6, max: 12),
-                              ),
-                              Text(
-                                'Solaris',
-                                style: TextStyle(
-                                  fontSize: titleSize,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.textPrimary,
-                                  letterSpacing: -0.6,
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: () => FocusScope.of(context).unfocus(),
+              child: Center(
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  physics: const BouncingScrollPhysics(
+                    parent: AlwaysScrollableScrollPhysics(),
+                  ),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: horizontalPadding,
+                    vertical: verticalPadding,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FadeTransition(
+                          opacity: _titleFade,
+                          child: SlideTransition(
+                            position: _titleSlide,
+                            child: Column(
+                              children: [
+                                Lottie.asset(
+                                  'assets/animations/solar_windmills.json',
+                                  height: lottieHeight,
+                                  fit: BoxFit.contain,
                                 ),
-                              ),
-                              const SizedBox(height: 6),
-                            ],
+                                SizedBox(
+                                  height: Responsive.h(0.01, min: 6, max: 12),
+                                ),
+                                Text(
+                                  'Solaris',
+                                  style: TextStyle(
+                                    fontSize: titleSize,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.textPrimary,
+                                    letterSpacing: -0.6,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                      SizedBox(height: sectionGap),
-                      FadeTransition(
-                        opacity: _cardFade,
-                        child: SlideTransition(
-                          position: _cardSlide,
-                          child: AnimatedBuilder(
-                            animation: _shakeController,
-                            builder: (context, child) {
-                              final offset =
-                                  math.sin(
-                                    _shakeController.value * math.pi * 4,
-                                  ) *
-                                  8 *
-                                  (1 - _shakeController.value);
-                              return Transform.translate(
-                                offset: Offset(offset, 0),
-                                child: child,
-                              );
-                            },
-                            child: _buildCard(),
+                        SizedBox(height: sectionGap),
+                        FadeTransition(
+                          opacity: _cardFade,
+                          child: SlideTransition(
+                            position: _cardSlide,
+                            child: AnimatedBuilder(
+                              animation: _shakeController,
+                              builder: (context, child) {
+                                final offset =
+                                    math.sin(
+                                      _shakeController.value * math.pi * 4,
+                                    ) *
+                                    8 *
+                                    (1 - _shakeController.value);
+                                return Transform.translate(
+                                  offset: Offset(offset, 0),
+                                  child: child,
+                                );
+                              },
+                              child: _buildCard(),
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -234,36 +247,31 @@ class _CompanyCodePageState extends State<CompanyCodePage>
           ),
         ],
       ),
-      child: AnimatedSize(
-        duration: const Duration(milliseconds: 520),
-        curve: Curves.easeInOutCubic,
+      child: AnimatedCrossFade(
+        duration: const Duration(milliseconds: 620),
+        reverseDuration: const Duration(milliseconds: 480),
+        sizeCurve: Curves.easeInOutCubicEmphasized,
+        firstCurve: const Interval(0.0, 0.55, curve: Curves.easeOutCubic),
+        secondCurve: const Interval(0.35, 1.0, curve: Curves.easeOutCubic),
         alignment: Alignment.topCenter,
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 480),
-          reverseDuration: const Duration(milliseconds: 360),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (child, animation) {
-            final slide = Tween<Offset>(
-              begin: const Offset(0, 0.04),
-              end: Offset.zero,
-            ).animate(animation);
-            return FadeTransition(
-              opacity: animation,
-              child: SlideTransition(position: slide, child: child),
-            );
-          },
-          child: _verifiedCompanyCode == null
-              ? _buildCompanyCodeForm()
-              : LoginFormContent(
-                  key: ValueKey(_verifiedCompanyCode),
-                  companyCode: _verifiedCompanyCode!,
-                  onChangeCompany: () {
-                    setState(() => _verifiedCompanyCode = null);
-                  },
-                  onValidationFailed: () => _shakeController.forward(from: 0),
-                ),
-        ),
+        crossFadeState: _verifiedCompanyCode == null
+            ? CrossFadeState.showFirst
+            : CrossFadeState.showSecond,
+        firstChild: _buildCompanyCodeForm(),
+        secondChild: _verifiedCompanyCode == null
+            ? const SizedBox.shrink()
+            : LoginFormContent(
+                key: ValueKey(_verifiedCompanyCode),
+                companyCode: _verifiedCompanyCode!,
+                onChangeCompany: () {
+                  HapticFeedback.selectionClick();
+                  setState(() => _verifiedCompanyCode = null);
+                },
+                onValidationFailed: () {
+                  HapticFeedback.mediumImpact();
+                  _shakeController.forward(from: 0);
+                },
+              ),
       ),
     );
   }
@@ -329,22 +337,20 @@ class _CompanyCodePageState extends State<CompanyCodePage>
               ),
             ),
             SizedBox(height: fieldGap),
-            SizedBox(
-              height: buttonHeight,
-              child: FilledButton(
-                onPressed: _viewModel.isLoading ? null : _submit,
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  disabledBackgroundColor: AppColors.primary.withValues(
-                    alpha: 0.65,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  elevation: 0,
+            TactileScale(
+              onTap: _viewModel.isLoading ? null : _submit,
+              enableHaptic: true,
+              child: Container(
+                height: buttonHeight,
+                decoration: BoxDecoration(
+                  color: _viewModel.isLoading
+                      ? AppColors.primary.withValues(alpha: 0.65)
+                      : AppColors.primary,
+                  borderRadius: BorderRadius.circular(16),
                 ),
+                alignment: Alignment.center,
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
+                  duration: const Duration(milliseconds: 200),
                   child: _viewModel.isLoading
                       ? const PulsingLoader(key: ValueKey('loading'))
                       : const Row(

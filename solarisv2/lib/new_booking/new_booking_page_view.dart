@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/cupertino.dart';
@@ -6,9 +7,11 @@ import 'package:flutter/services.dart';
 
 import '../theme/app_theme.dart';
 import '../theme/responsive.dart';
-import '../widgets/pulsing_loader.dart';
+import '../widgets/skeleton_box.dart';
+import '../widgets/tactile_scale.dart';
 import 'new_booking_model.dart';
 import 'new_booking_viewmodel.dart';
+import 'widgets/scrolling_enquiry_text.dart';
 
 class _NewBookingMetrics {
   _NewBookingMetrics()
@@ -18,7 +21,7 @@ class _NewBookingMetrics {
       cardPaddingH = Responsive.w(0.044, min: 14, max: 20),
       cardPaddingV = Responsive.h(0.016, min: 12, max: 18),
       cardRadius = Responsive.w(0.052, min: 18, max: 22),
-      labelWidth = Responsive.w(0.24, min: 82, max: 110),
+      labelWidth = Responsive.w(0.26, min: 86, max: 118),
       iconBoxSize = Responsive.w(0.088, min: 32, max: 38),
       iconSize = Responsive.w(0.048, min: 17, max: 21),
       titleFont = Responsive.sp(18.5, min: 17, max: 21),
@@ -58,6 +61,13 @@ class _NewBookingPageState extends State<NewBookingPage> {
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _addressController = TextEditingController();
+  final TextEditingController _remarkController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel.init();
+  }
 
   @override
   void dispose() {
@@ -66,6 +76,7 @@ class _NewBookingPageState extends State<NewBookingPage> {
     _phoneController.dispose();
     _emailController.dispose();
     _addressController.dispose();
+    _remarkController.dispose();
     super.dispose();
   }
 
@@ -76,52 +87,61 @@ class _NewBookingPageState extends State<NewBookingPage> {
     HapticFeedback.selectionClick();
     return showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
-        return ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-            child: Container(
-              color: AppColors.surface.withValues(alpha: 0.94),
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 10, bottom: 16),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 36,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: AppColors.border,
-                            borderRadius: BorderRadius.circular(2),
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+          ),
+          child: ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+              child: Container(
+                constraints: BoxConstraints(
+                  maxHeight: Responsive.h(0.72, min: 320, max: 560),
+                ),
+                color: AppColors.surface.withValues(alpha: 0.94),
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 10, bottom: 16),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: Container(
+                            width: 36,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: AppColors.border,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 4,
-                        ),
-                        child: Text(
-                          title,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.3,
-                            color: AppColors.textPrimary,
+                        const SizedBox(height: 12),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 4,
+                          ),
+                          child: Text(
+                            title,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.3,
+                              color: AppColors.textPrimary,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      const Divider(height: 1, color: AppColors.surfaceMuted),
-                      bodyBuilder(sheetContext),
-                    ],
+                        const SizedBox(height: 6),
+                        const Divider(height: 1, color: AppColors.surfaceMuted),
+                        Flexible(child: bodyBuilder(sheetContext)),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -132,8 +152,35 @@ class _NewBookingPageState extends State<NewBookingPage> {
     );
   }
 
+  Future<void> _pickDropdownOption({
+    required String title,
+    required String type,
+    String? parentId,
+    String? currentName,
+    required ValueChanged<DropdownOption> onSelected,
+  }) async {
+    await _showPickerSheet(
+      title: title,
+      bodyBuilder: (sheetContext) => _RemoteDropdownBody(
+        fetch: (search) => _viewModel.fetchDropdownOptions(
+          type: type,
+          parentId: parentId,
+          search: search,
+        ),
+        isSelected: (option) => option.name == currentName,
+        onTapOption: (option) {
+          HapticFeedback.selectionClick();
+          onSelected(option);
+          Navigator.pop(sheetContext);
+        },
+      ),
+    );
+  }
+
   Future<void> _pickMultiEnquiry() async {
-    final tempSelected = List<String>.from(_viewModel.enquiryFor);
+    final tempSelected = List<DropdownOption>.from(
+      _viewModel.enquiryForOptions,
+    );
     await _showPickerSheet(
       title: 'Select Enquiry For',
       bodyBuilder: (sheetContext) {
@@ -143,44 +190,37 @@ class _NewBookingPageState extends State<NewBookingPage> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ...NewBookingViewModel.enquiryOptions.map((option) {
-                  final isChecked = tempSelected.contains(option);
-                  return CheckboxListTile(
-                    value: isChecked,
-                    activeColor: AppColors.primary,
-                    checkboxShape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(6),
+                Flexible(
+                  child: _RemoteDropdownBody(
+                    fetch: (search) => _viewModel.fetchDropdownOptions(
+                      type: 'enquiry_for',
+                      search: search,
                     ),
-                    title: Text(
-                      option,
-                      style: TextStyle(
-                        fontWeight:
-                            isChecked ? FontWeight.w700 : FontWeight.w500,
-                        color: isChecked
-                            ? AppColors.primaryDark
-                            : AppColors.textPrimary,
-                      ),
+                    isSelected: (option) => tempSelected.any(
+                      (e) => e.id == option.id || e.name == option.name,
                     ),
-                    onChanged: (checked) {
+                    multiSelect: true,
+                    onTapOption: (option) {
                       HapticFeedback.selectionClick();
                       setSheetState(() {
-                        if (checked == true) {
-                          if (!tempSelected.contains(option)) {
-                            tempSelected.add(option);
-                          }
+                        final idx = tempSelected.indexWhere(
+                          (e) => e.id == option.id || e.name == option.name,
+                        );
+                        if (idx >= 0) {
+                          tempSelected.removeAt(idx);
                         } else {
-                          tempSelected.remove(option);
+                          tempSelected.add(option);
                         }
                       });
                     },
-                  );
-                }),
+                  ),
+                ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
                   child: FilledButton(
                     onPressed: () {
-                      _viewModel.setEnquiryForList(tempSelected);
                       Navigator.pop(sheetContext);
+                      _viewModel.setEnquiryForList(tempSelected);
                     },
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.primary,
@@ -204,7 +244,7 @@ class _NewBookingPageState extends State<NewBookingPage> {
     );
   }
 
-  Future<void> _pickOption({
+  Future<void> _pickStaticOption({
     required String title,
     required List<String> options,
     required String? current,
@@ -213,8 +253,8 @@ class _NewBookingPageState extends State<NewBookingPage> {
     await _showPickerSheet(
       title: title,
       bodyBuilder: (sheetContext) {
-        return Column(
-          mainAxisSize: MainAxisSize.min,
+        return ListView(
+          shrinkWrap: true,
           children: options.map((option) {
             final selected = option == current;
             return ListTile(
@@ -222,8 +262,9 @@ class _NewBookingPageState extends State<NewBookingPage> {
                 option,
                 style: TextStyle(
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color:
-                      selected ? AppColors.primaryDark : AppColors.textPrimary,
+                  color: selected
+                      ? AppColors.primaryDark
+                      : AppColors.textPrimary,
                 ),
               ),
               trailing: selected
@@ -244,12 +285,98 @@ class _NewBookingPageState extends State<NewBookingPage> {
     );
   }
 
-  Future<void> _pickFollowUpDateTime() async {
+  Future<void> _pickStaticMultiOption({
+    required String title,
+    required List<String> options,
+    required String? currentCsv,
+    required ValueChanged<String> onSaved,
+  }) async {
+    final selected = (currentCsv ?? '')
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toSet();
+
+    await _showPickerSheet(
+      title: title,
+      bodyBuilder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: options.map((option) {
+                      final checked = selected.contains(option);
+                      return CheckboxListTile(
+                        value: checked,
+                        activeColor: AppColors.primary,
+                        checkboxShape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        title: Text(
+                          option,
+                          style: TextStyle(
+                            fontWeight: checked
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: checked
+                                ? AppColors.primaryDark
+                                : AppColors.textPrimary,
+                          ),
+                        ),
+                        onChanged: (_) {
+                          HapticFeedback.selectionClick();
+                          setSheetState(() {
+                            if (checked) {
+                              selected.remove(option);
+                            } else {
+                              selected.add(option);
+                            }
+                          });
+                        },
+                      );
+                    }).toList(),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                  child: FilledButton(
+                    onPressed: () {
+                      Navigator.pop(sheetContext);
+                      onSaved(selected.join(', '));
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                    ),
+                    child: const Text(
+                      'Done',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<DateTime?> _showThemedDatePicker({DateTime? initial}) {
     final now = DateTime.now();
-    final pickedDate = await showDatePicker(
+    return showDatePicker(
       context: context,
-      initialDate: _viewModel.followUpDateTime ?? now,
-      firstDate: DateTime(now.year - 1),
+      initialDate: initial ?? now,
+      firstDate: DateTime(now.year - 5),
       lastDate: DateTime(now.year + 5),
       builder: (context, child) {
         return Theme(
@@ -265,35 +392,22 @@ class _NewBookingPageState extends State<NewBookingPage> {
         );
       },
     );
-    if (pickedDate == null || !mounted) return;
-
-    final pickedTime = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(_viewModel.followUpDateTime ?? now),
-    );
-    if (!mounted) return;
-
-    final time = pickedTime ?? TimeOfDay.fromDateTime(now);
-    _viewModel.setFollowUpDateTime(
-      DateTime(
-        pickedDate.year,
-        pickedDate.month,
-        pickedDate.day,
-        time.hour,
-        time.minute,
-      ),
-    );
   }
 
-  String _formatFollowUp(DateTime? dt) {
-    if (dt == null) return 'dd/mm/yyyy  --:-- --';
-    final dd = dt.day.toString().padLeft(2, '0');
+  Future<void> _pickFollowUpDate() async {
+    final pickedDate = await _showThemedDatePicker(
+      initial: _viewModel.followUpDateTime,
+    );
+    if (pickedDate == null || !mounted) return;
+    _viewModel.setFollowUpDateTime(pickedDate);
+  }
+
+  String _formatDateYmd(DateTime? dt) {
+    if (dt == null) return 'YYYY-MM-DD';
+    final yyyy = dt.year.toString().padLeft(4, '0');
     final mm = dt.month.toString().padLeft(2, '0');
-    final yyyy = dt.year.toString();
-    final hour12 = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
-    final min = dt.minute.toString().padLeft(2, '0');
-    final period = dt.hour >= 12 ? 'PM' : 'AM';
-    return '$dd/$mm/$yyyy  ${hour12.toString().padLeft(2, '0')}:$min $period';
+    final dd = dt.day.toString().padLeft(2, '0');
+    return '$yyyy-$mm-$dd';
   }
 
   Future<void> _save() async {
@@ -303,6 +417,7 @@ class _NewBookingPageState extends State<NewBookingPage> {
       phone: _phoneController.text,
       email: _emailController.text,
       address: _addressController.text,
+      remark: _remarkController.text,
     );
     if (!mounted) return;
 
@@ -338,17 +453,22 @@ class _NewBookingPageState extends State<NewBookingPage> {
               backgroundColor: AppColors.surface.withValues(alpha: 0.82),
               elevation: 0,
               centerTitle: true,
-              leadingWidth: m.backButtonSize + 24,
-              leading: Center(
-                child: Material(
-                  color: AppColors.surfaceMuted,
-                  shape: const CircleBorder(),
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
+              leadingWidth: m.backButtonSize + m.pagePaddingH + 8,
+              leading: Padding(
+                padding: EdgeInsets.only(left: m.pagePaddingH),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TactileScale(
                     onTap: () => Navigator.of(context).pop(),
-                    child: SizedBox(
+                    enableHaptic: true,
+                    pressedScale: 0.92,
+                    child: Container(
                       width: m.backButtonSize,
                       height: m.backButtonSize,
+                      decoration: const BoxDecoration(
+                        color: AppColors.surfaceMuted,
+                        shape: BoxShape.circle,
+                      ),
                       child: Icon(
                         CupertinoIcons.back,
                         color: AppColors.primary,
@@ -370,36 +490,41 @@ class _NewBookingPageState extends State<NewBookingPage> {
               actions: [
                 Padding(
                   padding: EdgeInsets.only(right: m.pagePaddingH),
-                  child: ListenableBuilder(
-                    listenable: _viewModel,
-                    builder: (context, _) {
-                      return FilledButton(
-                        onPressed: _viewModel.isSaving ? null : _save,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          disabledBackgroundColor: AppColors.primary.withValues(
-                            alpha: 0.65,
+                  child: Center(
+                    child: ListenableBuilder(
+                      listenable: _viewModel,
+                      builder: (context, _) {
+                        return FilledButton(
+                          onPressed: _viewModel.isSaving ? null : _save,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            disabledBackgroundColor: AppColors.primary
+                                .withValues(alpha: 0.65),
+                            shape: const StadiumBorder(),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 8,
+                            ),
+                            minimumSize: const Size(0, 36),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            elevation: 0,
                           ),
-                          shape: const StadiumBorder(),
-                          padding: EdgeInsets.symmetric(
-                            horizontal: m.cardPaddingH,
-                            vertical: 10,
-                          ),
-                          minimumSize: Size.zero,
-                          elevation: 0,
-                        ),
-                        child: _viewModel.isSaving
-                            ? const PulsingLoader(dotSize: 6, spacing: 4)
-                            : Text(
-                                'Save',
-                                style: TextStyle(
-                                  fontSize: m.bodyFont,
-                                  fontWeight: FontWeight.w700,
+                          child: _viewModel.isSaving
+                              ? const CupertinoActivityIndicator(
                                   color: Colors.white,
+                                  radius: 9,
+                                )
+                              : Text(
+                                  'Save',
+                                  style: TextStyle(
+                                    fontSize: m.bodyFont,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
                                 ),
-                              ),
-                      );
-                    },
+                        );
+                      },
+                    ),
                   ),
                 ),
               ],
@@ -418,8 +543,10 @@ class _NewBookingPageState extends State<NewBookingPage> {
         listenable: _viewModel,
         builder: (context, _) {
           final topInset = MediaQuery.paddingOf(context).top + m.pagePaddingV;
+          final bottomInset = Responsive.safeBottom + m.pagePaddingV * 2;
 
           return SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             physics: const BouncingScrollPhysics(
               parent: AlwaysScrollableScrollPhysics(),
             ),
@@ -427,18 +554,65 @@ class _NewBookingPageState extends State<NewBookingPage> {
               m.pagePaddingH,
               topInset,
               m.pagePaddingH,
-              m.pagePaddingV * 2.5,
+              bottomInset,
             ),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 520),
                 child: Column(
                   children: [
-                    _buildContactSection(m),
+                    _buildEnquirySection(m),
                     SizedBox(height: m.sectionGap),
-                    _buildStatusSection(m),
-                    SizedBox(height: m.sectionGap),
-                    _buildOrganisationSection(m),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, animation) => FadeTransition(
+                        opacity: animation,
+                        child: ScaleTransition(
+                          scale: Tween<double>(
+                            begin: 0.98,
+                            end: 1.0,
+                          ).animate(animation),
+                          child: child,
+                        ),
+                      ),
+                      child:
+                          (_viewModel.isLoadingDefaults ||
+                              _viewModel.isLoadingCustomFields)
+                          ? Column(
+                              key: const ValueKey('loading'),
+                              children: [
+                                _buildLoadingCustomFieldsCard(m),
+                                _FormSectionSkeleton(metrics: m),
+                              ],
+                            )
+                          : _viewModel.customSections.isNotEmpty
+                          ? Column(
+                              key: ValueKey(
+                                'sections_${_viewModel.customSections.length}',
+                              ),
+                              children: [
+                                ..._viewModel.customSections.map(
+                                  (section) => Padding(
+                                    padding: EdgeInsets.only(
+                                      bottom: m.sectionGap,
+                                    ),
+                                    child: _buildDynamicSection(section, m),
+                                  ),
+                                ),
+                                _buildStatusAndAssignmentSection(m),
+                              ],
+                            )
+                          : Column(
+                              key: const ValueKey('fallback'),
+                              children: [
+                                _buildFallbackContactSection(m),
+                                SizedBox(height: m.sectionGap),
+                                _buildStatusAndAssignmentSection(m),
+                              ],
+                            ),
+                    ),
                   ],
                 ),
               ),
@@ -449,11 +623,118 @@ class _NewBookingPageState extends State<NewBookingPage> {
     );
   }
 
-  Widget _buildContactSection(_NewBookingMetrics m) {
+  Widget _buildEnquirySection(_NewBookingMetrics m) {
+    final selectedNames = _viewModel.enquiryForOptions
+        .map((e) => e.name)
+        .toList();
+    final placeholder = _viewModel.isLoadingDefaults
+        ? 'Loading...'
+        : 'Select enquiry';
+    const pillAccent = Color(0xFF6366F1);
+
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: m.cardPaddingH,
+        vertical: m.cardPaddingV * 0.85,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(m.cardRadius),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFFF59E0B).withValues(alpha: 0.05),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: const Color(0xFFF59E0B).withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(
+              CupertinoIcons.tag,
+              size: 17,
+              color: Color(0xFFB45309),
+            ),
+          ),
+          const SizedBox(width: 12),
+          _FieldLabel(
+            label: 'Enquiry\nfor',
+            isRequired: true,
+            fontSize: m.smallFont,
+            fontWeight: FontWeight.w700,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: TactileScale(
+                onTap: _pickMultiEnquiry,
+                enableHaptic: true,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: pillAccent.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: pillAccent.withValues(alpha: 0.38),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: ScrollingEnquiryText(
+                          items: selectedNames,
+                          placeholder: placeholder,
+                          style: TextStyle(
+                            fontSize: m.smallFont,
+                            fontWeight: FontWeight.w600,
+                            color: selectedNames.isEmpty
+                                ? AppColors.textSecondary
+                                : const Color(0xFF3730A3),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Icon(
+                        CupertinoIcons.chevron_down,
+                        size: 14,
+                        color: Color(0xFF4F46E5),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLoadingCustomFieldsCard(_NewBookingMetrics m) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: m.sectionGap),
+      child: _FormSectionSkeleton(metrics: m),
+    );
+  }
+
+  Widget _buildFallbackContactSection(_NewBookingMetrics m) {
     return _SectionCard(
-      title: 'Contact',
-      icon: CupertinoIcons.person_crop_circle_fill,
-      accentColor: AppColors.primary,
+      title: 'Basic details',
+      icon: CupertinoIcons.person,
+      accentColor: const Color(0xFF6366F1),
       expanded: _viewModel.contactExpanded,
       onToggle: () {
         HapticFeedback.selectionClick();
@@ -461,36 +742,44 @@ class _NewBookingPageState extends State<NewBookingPage> {
       },
       metrics: m,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _InlineTextRow(
-            label: 'Name',
+          _StackedTextField(
+            label: 'Lead name',
+            isRequired: true,
             hint: 'Full name',
             controller: _nameController,
             metrics: m,
             textCapitalization: TextCapitalization.words,
           ),
-          const _RowDivider(),
-          _InlineTextRow(
-            label: 'Phone',
-            hint: 'Mobile number',
+          const SizedBox(height: 14),
+          _PhoneWithCodeField(
+            label: 'Phone number',
+            countryCode: _viewModel.countryCode,
             controller: _phoneController,
             metrics: m,
-            keyboardType: TextInputType.phone,
+            onTapCountryCode: () => _pickDropdownOption(
+              title: 'Select Country Code',
+              type: 'country_code',
+              currentName: _viewModel.countryCode,
+              onSelected: (opt) => _viewModel.setCountryCode(opt.name),
+            ),
           ),
-          const _RowDivider(),
-          _InlineTextRow(
-            label: 'Email',
+          const SizedBox(height: 14),
+          _StackedTextField(
+            label: 'Email address',
             hint: 'name@example.com',
             controller: _emailController,
             metrics: m,
             keyboardType: TextInputType.emailAddress,
           ),
-          const _RowDivider(),
-          _InlineTextRow(
+          const SizedBox(height: 14),
+          _StackedTextField(
             label: 'Address',
             hint: 'Street, city',
             controller: _addressController,
             metrics: m,
+            maxLines: 3,
             textInputAction: TextInputAction.done,
           ),
         ],
@@ -498,11 +787,366 @@ class _NewBookingPageState extends State<NewBookingPage> {
     );
   }
 
-  Widget _buildStatusSection(_NewBookingMetrics m) {
+  Widget _buildDynamicSection(
+    CustomFieldSection section,
+    _NewBookingMetrics m,
+  ) {
+    final fields = section.fields;
+
+    // Compact standalone Priority card when section only holds priority_name.
+    if (fields.length == 1 && fields.first.fieldName == 'priority_name') {
+      return _buildPriorityCard(fields.first, m);
+    }
+
+    final key = section.sectionId.isNotEmpty
+        ? section.sectionId
+        : section.sectionName;
+    final hasPhone = fields.any((f) => f.fieldName == 'phone');
+    final isAddressSection =
+        section.sectionName.toLowerCase().contains('address') ||
+        (fields.length == 1 && fields.first.fieldName == 'address');
+
+    final visibleFields = fields
+        .where((f) => !(hasPhone && f.fieldName == 'country_code'))
+        .toList();
+
     return _SectionCard(
-      title: 'Status & follow-up',
+      title: section.sectionName,
+      icon: isAddressSection ? CupertinoIcons.location : CupertinoIcons.person,
+      accentColor: isAddressSection
+          ? const Color(0xFF10B981)
+          : const Color(0xFF6366F1),
+      expanded: _viewModel.isSectionExpanded(key),
+      onToggle: () {
+        HapticFeedback.selectionClick();
+        _viewModel.toggleSectionExpanded(key);
+      },
+      metrics: m,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < visibleFields.length; i++) ...[
+            if (i > 0) const SizedBox(height: 14),
+            _buildDynamicFieldRow(
+              visibleFields[i],
+              m,
+              hideLabel: isAddressSection && visibleFields.length == 1,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPriorityCard(CustomFieldDefinition field, _NewBookingMetrics m) {
+    final priorityName =
+        _viewModel.priorityOption?.name ?? _viewModel.priority.apiName;
+    final color = switch (priorityName.toLowerCase()) {
+      'high' => const Color(0xFFEF4444),
+      'low' => const Color(0xFF10B981),
+      _ => const Color(0xFFF59E0B),
+    };
+
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: m.cardPaddingH,
+        vertical: m.cardPaddingV * 0.85,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(m.cardRadius),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.025),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Icon(CupertinoIcons.flag, size: 16, color: color),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _FieldLabel(
+              label: field.fieldLabel,
+              isRequired: field.isRequired,
+              fontSize: m.sectionFont,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          TactileScale(
+            onTap: () => _pickDropdownOption(
+              title: 'Select Priority',
+              type: 'priority',
+              currentName: priorityName,
+              onSelected: _viewModel.setPriorityOption,
+            ),
+            enableHaptic: true,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: color.withValues(alpha: 0.45)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    priorityName,
+                    style: TextStyle(
+                      fontSize: m.smallFont,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  const Icon(
+                    CupertinoIcons.chevron_down,
+                    size: 13,
+                    color: AppColors.textSecondary,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDynamicFieldRow(
+    CustomFieldDefinition field,
+    _NewBookingMetrics m, {
+    bool hideLabel = false,
+  }) {
+    switch (field.fieldName) {
+      case 'lead_name':
+        return _StackedTextField(
+          label: field.fieldLabel,
+          isRequired: true,
+          hint: 'Full name',
+          controller: _nameController,
+          metrics: m,
+          textCapitalization: TextCapitalization.words,
+        );
+      case 'phone':
+        return _PhoneWithCodeField(
+          label: field.fieldLabel,
+          countryCode: _viewModel.countryCode,
+          controller: _phoneController,
+          metrics: m,
+          onTapCountryCode: () => _pickDropdownOption(
+            title: 'Select Country Code',
+            type: 'country_code',
+            currentName: _viewModel.countryCode,
+            onSelected: (opt) => _viewModel.setCountryCode(opt.name),
+          ),
+        );
+      case 'email':
+        return _StackedTextField(
+          label: field.fieldLabel,
+          isRequired: field.isRequired,
+          hint: 'name@example.com',
+          controller: _emailController,
+          metrics: m,
+          keyboardType: TextInputType.emailAddress,
+        );
+      case 'address':
+        return _StackedTextField(
+          label: hideLabel ? null : field.fieldLabel,
+          isRequired: field.isRequired,
+          hint: 'Street, city',
+          controller: _addressController,
+          metrics: m,
+          maxLines: 3,
+          fillColor: hideLabel
+              ? const Color(0xFF10B981).withValues(alpha: 0.06)
+              : AppColors.surfaceMuted,
+          textInputAction: TextInputAction.newline,
+        );
+      case 'country_code':
+        return _StackedSelectField(
+          label: field.fieldLabel,
+          isRequired: field.isRequired,
+          value: _viewModel.countryCode,
+          placeholder: '+91',
+          metrics: m,
+          onTap: () => _pickDropdownOption(
+            title: 'Select Country Code',
+            type: 'country_code',
+            currentName: _viewModel.countryCode,
+            onSelected: (opt) => _viewModel.setCountryCode(opt.name),
+          ),
+        );
+      case 'source_name':
+        return _StackedSelectField(
+          label: field.fieldLabel,
+          isRequired: field.isRequired,
+          value: _viewModel.sourceOption?.name,
+          placeholder: 'Select source',
+          metrics: m,
+          onTap: () => _pickDropdownOption(
+            title: 'Select Source',
+            type: 'source',
+            currentName: _viewModel.sourceOption?.name,
+            onSelected: _viewModel.setSourceOption,
+          ),
+        );
+      case 'priority_name':
+        return _StackedSelectField(
+          label: field.fieldLabel,
+          isRequired: field.isRequired,
+          value: _viewModel.priorityOption?.name ?? _viewModel.priority.apiName,
+          placeholder: 'Select priority',
+          metrics: m,
+          onTap: () => _pickDropdownOption(
+            title: 'Select Priority',
+            type: 'priority',
+            currentName:
+                _viewModel.priorityOption?.name ?? _viewModel.priority.apiName,
+            onSelected: _viewModel.setPriorityOption,
+          ),
+        );
+      default:
+        return _buildGenericCustomFieldRow(field, m);
+    }
+  }
+
+  Widget _buildGenericCustomFieldRow(
+    CustomFieldDefinition field,
+    _NewBookingMetrics m,
+  ) {
+    final currentValue = _viewModel.customFieldValues[field.fieldName];
+    final optionLabels = field.options.map((o) => o.optionLabel).toList();
+
+    switch (field.fieldType) {
+      case 'dropdown':
+      case 'radio':
+        return _StackedSelectField(
+          label: field.fieldLabel,
+          isRequired: field.isRequired,
+          value: currentValue?.toString(),
+          placeholder: 'Select',
+          metrics: m,
+          onTap: () => _pickStaticOption(
+            title: field.fieldLabel,
+            options: optionLabels,
+            current: currentValue?.toString(),
+            onSelected: (val) =>
+                _viewModel.setCustomFieldValue(field.fieldName, val),
+          ),
+        );
+      case 'multiselect':
+      case 'checkbox':
+        return _StackedSelectField(
+          label: field.fieldLabel,
+          isRequired: field.isRequired,
+          value: currentValue?.toString().isNotEmpty == true
+              ? currentValue.toString()
+              : null,
+          placeholder: 'Select',
+          metrics: m,
+          onTap: () => _pickStaticMultiOption(
+            title: field.fieldLabel,
+            options: optionLabels,
+            currentCsv: currentValue?.toString(),
+            onSaved: (csv) =>
+                _viewModel.setCustomFieldValue(field.fieldName, csv),
+          ),
+        );
+      case 'date':
+        return _StackedSelectField(
+          label: field.fieldLabel,
+          isRequired: field.isRequired,
+          value: currentValue?.toString(),
+          placeholder: 'YYYY-MM-DD',
+          metrics: m,
+          onTap: () async {
+            final parsed = currentValue != null
+                ? DateTime.tryParse(currentValue.toString())
+                : null;
+            final picked = await _showThemedDatePicker(initial: parsed);
+            if (picked == null || !mounted) return;
+            _viewModel.setCustomFieldValue(
+              field.fieldName,
+              _formatDateYmd(picked),
+            );
+          },
+        );
+      default:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _FieldLabel(
+              label: field.fieldLabel,
+              isRequired: field.isRequired,
+              fontSize: m.smallFont,
+            ),
+            const SizedBox(height: 6),
+            Container(
+              decoration: BoxDecoration(
+                color: AppColors.surfaceMuted,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: TextFormField(
+                initialValue: currentValue?.toString() ?? '',
+                maxLines: field.fieldType == 'textarea' ? 3 : 1,
+                keyboardType: field.fieldType == 'number'
+                    ? TextInputType.number
+                    : TextInputType.text,
+                onChanged: (val) =>
+                    _viewModel.setCustomFieldValue(field.fieldName, val),
+                style: TextStyle(
+                  fontSize: m.bodyFont,
+                  color: AppColors.textPrimary,
+                ),
+                decoration: InputDecoration(
+                  hintText: 'Enter ${field.fieldLabel}',
+                  hintStyle: TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: m.bodyFont,
+                  ),
+                  border: InputBorder.none,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 13,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+    }
+  }
+
+  Widget _buildStatusAndAssignmentSection(_NewBookingMetrics m) {
+    final rule = _viewModel.statusRule;
+
+    return _SectionCard(
+      title: 'Status & assignment',
       icon: CupertinoIcons.sparkles,
-      accentColor: const Color(0xFFF59E0B),
+      accentColor: AppColors.primary,
       expanded: _viewModel.statusExpanded,
       onToggle: () {
         HapticFeedback.selectionClick();
@@ -511,251 +1155,357 @@ class _NewBookingPageState extends State<NewBookingPage> {
       metrics: m,
       child: Column(
         children: [
-          InkWell(
-            onTap: () => _pickOption(
-              title: 'Select Status',
-              options: NewBookingViewModel.statusOptions,
-              current: _viewModel.status,
-              onSelected: _viewModel.setStatus,
-            ),
-            child: Padding(
-              padding: EdgeInsets.symmetric(vertical: m.rowPaddingV),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: m.labelWidth,
-                    child: Text(
-                      'Status',
-                      style: TextStyle(
-                        fontSize: m.bodyFont,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
+          Padding(
+            padding: EdgeInsets.symmetric(vertical: m.rowPaddingV * 0.5),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: _FieldLabel(
+                    label: 'Status',
+                    isRequired: true,
+                    fontSize: 14,
                   ),
-                  Container(
+                ),
+                TactileScale(
+                  onTap: () => _pickDropdownOption(
+                    title: 'Select Status',
+                    type: 'lead_status',
+                    currentName: _viewModel.status,
+                    onSelected: _viewModel.setStatus,
+                  ),
+                  enableHaptic: true,
+                  child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
+                      horizontal: 14,
+                      vertical: 8,
                     ),
                     decoration: BoxDecoration(
                       color: AppColors.primarySoft,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: AppColors.primaryBorder.withValues(alpha: 0.75),
+                      ),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Container(
-                          width: 8,
-                          height: 8,
+                          width: 7,
+                          height: 7,
                           decoration: const BoxDecoration(
                             color: AppColors.primary,
                             shape: BoxShape.circle,
                           ),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 7),
                         Text(
                           _viewModel.status,
                           style: TextStyle(
                             fontSize: m.smallFont,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.primaryDark,
+                            color: AppColors.textPrimary,
                           ),
+                        ),
+                        const SizedBox(width: 8),
+                        const Icon(
+                          CupertinoIcons.chevron_down,
+                          color: AppColors.primary,
+                          size: 14,
                         ),
                       ],
                     ),
                   ),
-                  const Spacer(),
-                  Icon(
-                    CupertinoIcons.chevron_down,
-                    color: AppColors.textMuted,
-                    size: m.iconSize - 2,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const _RowDivider(),
-          Padding(
-            padding: EdgeInsets.symmetric(vertical: m.rowPaddingV - 1),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: m.labelWidth,
-                  child: Text(
-                    'Priority',
-                    style: TextStyle(
-                      fontSize: m.bodyFont,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: _PrioritySegmentedControl(
-                    selected: _viewModel.priority,
-                    onChanged: (value) {
-                      HapticFeedback.selectionClick();
-                      _viewModel.setPriority(value);
-                    },
-                    fontSize: m.smallFont,
-                  ),
                 ),
               ],
             ),
           ),
-          const _RowDivider(),
-          Padding(
-            padding: EdgeInsets.only(top: m.rowPaddingV - 2, bottom: 2),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: m.labelWidth,
-                  child: Text(
-                    'Follow-up',
-                    style: TextStyle(
-                      fontSize: m.bodyFont,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 200),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              child: Column(
+                key: ValueKey(
+                  '${rule?.isTransfer ?? 0}_${_viewModel.followUpEnabled}_${rule?.isRemark ?? false}',
                 ),
-                Expanded(
-                  child: InkWell(
-                    onTap: _viewModel.followUpEnabled
-                        ? _pickFollowUpDateTime
-                        : null,
-                    borderRadius: BorderRadius.circular(10),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              _formatFollowUp(_viewModel.followUpDateTime),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: m.smallFont,
-                                color: !_viewModel.followUpEnabled
-                                    ? AppColors.textMuted
-                                    : _viewModel.followUpDateTime == null
-                                    ? AppColors.textSecondary
-                                    : AppColors.primaryDark,
-                                fontWeight: FontWeight.w600,
-                              ),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (rule?.showCompany == true) ...[
+                    const SizedBox(height: 14),
+                    _StackedSelectField(
+                      label: 'Company',
+                      value: _viewModel.company,
+                      placeholder: 'Select company',
+                      locked: rule!.lockCompany,
+                      metrics: m,
+                      onTap: rule.lockCompany
+                          ? null
+                          : () => _pickDropdownOption(
+                              title: 'Select Company',
+                              type: 'company',
+                              currentName: _viewModel.company,
+                              onSelected: _viewModel.setCompany,
                             ),
-                          ),
-                          const SizedBox(width: 6),
-                          Icon(
-                            CupertinoIcons.calendar,
-                            size: m.iconSize - 1,
-                            color: _viewModel.followUpEnabled
-                                ? AppColors.primary
-                                : AppColors.textMuted,
-                          ),
-                        ],
+                    ),
+                  ],
+                  if (rule?.showBranch == true) ...[
+                    const SizedBox(height: 14),
+                    _StackedSelectField(
+                      label: 'Branch',
+                      value: _viewModel.branch,
+                      placeholder: 'Select branch',
+                      locked: rule!.lockBranch,
+                      metrics: m,
+                      onTap: rule.lockBranch
+                          ? null
+                          : () => _pickDropdownOption(
+                              title: 'Select Branch',
+                              type: 'branch',
+                              parentId: _viewModel.companyOption?.id,
+                              currentName: _viewModel.branch,
+                              onSelected: _viewModel.setBranch,
+                            ),
+                    ),
+                  ],
+                  if (rule?.showDepartment == true) ...[
+                    const SizedBox(height: 14),
+                    _StackedSelectField(
+                      label: 'Department',
+                      value: _viewModel.department,
+                      placeholder: 'Select department',
+                      locked: rule!.lockDepartment,
+                      metrics: m,
+                      onTap: rule.lockDepartment
+                          ? null
+                          : () => _pickDropdownOption(
+                              title: 'Select Department',
+                              type: 'department',
+                              parentId: _viewModel.branchOption?.id,
+                              currentName: _viewModel.department,
+                              onSelected: _viewModel.setDepartment,
+                            ),
+                    ),
+                  ],
+                  if (rule?.showEmployee == true) ...[
+                    const SizedBox(height: 14),
+                    _StackedSelectField(
+                      label: 'Employee',
+                      value: _viewModel.assignedTo,
+                      placeholder: 'Select employee',
+                      metrics: m,
+                      onTap: () => _pickDropdownOption(
+                        title: 'Select Employee',
+                        type: 'user',
+                        parentId: _viewModel.departmentOption?.id,
+                        currentName: _viewModel.assignedTo,
+                        onSelected: _viewModel.setAssignedTo,
                       ),
                     ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                CupertinoSwitch(
-                  value: _viewModel.followUpEnabled,
-                  onChanged: (value) {
-                    HapticFeedback.selectionClick();
-                    _viewModel.setFollowUpEnabled(value);
-                  },
-                  activeTrackColor: AppColors.primary,
-                ),
-              ],
+                  ],
+                  if (_viewModel.followUpEnabled) ...[
+                    const SizedBox(height: 14),
+                    _StackedSelectField(
+                      label: 'Follow Up Date',
+                      value: _viewModel.followUpDateTime == null
+                          ? null
+                          : _formatDateYmd(_viewModel.followUpDateTime),
+                      placeholder: 'YYYY-MM-DD',
+                      trailingIcon: CupertinoIcons.calendar,
+                      metrics: m,
+                      onTap: _pickFollowUpDate,
+                    ),
+                  ],
+                  if (rule?.isRemark == true) ...[
+                    const SizedBox(height: 14),
+                    _StackedTextField(
+                      label: 'Remark / Note',
+                      hint: rule!.isLossStatus
+                          ? 'Enter loss reason'
+                          : 'Add remark...',
+                      controller: _remarkController,
+                      metrics: m,
+                      maxLines: 3,
+                      textInputAction: TextInputAction.done,
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildOrganisationSection(_NewBookingMetrics m) {
-    return _SectionCard(
-      title: 'Organisation & assignment',
-      icon: CupertinoIcons.building_2_fill,
-      accentColor: const Color(0xFF7C3AED),
-      expanded: _viewModel.orgExpanded,
-      onToggle: () {
-        HapticFeedback.selectionClick();
-        _viewModel.toggleOrgExpanded();
-      },
-      metrics: m,
-      child: Column(
-        children: [
-          _OrgSelectRow(
-            icon: CupertinoIcons.building_2_fill,
-            iconColor: AppColors.primary,
-            label: 'Company',
-            value: _viewModel.company,
-            metrics: m,
-            onTap: () => _pickOption(
-              title: 'Select Company',
-              options: NewBookingViewModel.companyOptions,
-              current: _viewModel.company,
-              onSelected: _viewModel.setCompany,
+class _RemoteDropdownBody extends StatefulWidget {
+  const _RemoteDropdownBody({
+    required this.fetch,
+    required this.isSelected,
+    required this.onTapOption,
+    this.multiSelect = false,
+  });
+
+  final Future<List<DropdownOption>> Function(String? search) fetch;
+  final bool Function(DropdownOption option) isSelected;
+  final ValueChanged<DropdownOption> onTapOption;
+  final bool multiSelect;
+
+  @override
+  State<_RemoteDropdownBody> createState() => _RemoteDropdownBodyState();
+}
+
+class _RemoteDropdownBodyState extends State<_RemoteDropdownBody> {
+  final TextEditingController _searchController = TextEditingController();
+  Timer? _debounce;
+  List<DropdownOption> _options = [];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load(null);
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load(String? search) async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final result = await widget.fetch(search);
+      if (!mounted) return;
+      setState(() {
+        _options = result;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Unable to load options';
+        _loading = false;
+      });
+    }
+  }
+
+  void _onSearchChanged(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 300), () {
+      _load(value);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+          child: Container(
+            height: 40,
+            decoration: BoxDecoration(
+              color: AppColors.surfaceMuted,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: TextField(
+              controller: _searchController,
+              onChanged: _onSearchChanged,
+              decoration: const InputDecoration(
+                hintText: 'Search...',
+                prefixIcon: Icon(
+                  CupertinoIcons.search,
+                  size: 18,
+                  color: AppColors.textSecondary,
+                ),
+                border: InputBorder.none,
+                contentPadding: EdgeInsets.symmetric(vertical: 10),
+              ),
             ),
           ),
-          const _RowDivider(),
-          _OrgSelectRow(
-            icon: CupertinoIcons.location_solid,
-            iconColor: const Color(0xFF10B981),
-            label: 'Branch',
-            value: _viewModel.branch,
-            metrics: m,
-            onTap: () => _pickOption(
-              title: 'Select Branch',
-              options: NewBookingViewModel.branchOptions,
-              current: _viewModel.branch,
-              onSelected: _viewModel.setBranch,
+        ),
+        if (_loading)
+          const _DropdownListSkeleton()
+        else if (_error != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            child: Text(
+              _error!,
+              style: const TextStyle(color: AppColors.textSecondary),
+            ),
+          )
+        else if (_options.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 24),
+            child: Text(
+              'No options found',
+              style: TextStyle(color: AppColors.textSecondary),
+            ),
+          )
+        else
+          Flexible(
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: _options.length,
+              itemBuilder: (context, index) {
+                final option = _options[index];
+                final selected = widget.isSelected(option);
+
+                if (widget.multiSelect) {
+                  return CheckboxListTile(
+                    value: selected,
+                    activeColor: AppColors.primary,
+                    checkboxShape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    title: Text(
+                      option.name,
+                      style: TextStyle(
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: selected
+                            ? AppColors.primaryDark
+                            : AppColors.textPrimary,
+                      ),
+                    ),
+                    onChanged: (_) => widget.onTapOption(option),
+                  );
+                }
+
+                return ListTile(
+                  title: Text(
+                    option.name,
+                    style: TextStyle(
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      color: selected
+                          ? AppColors.primaryDark
+                          : AppColors.textPrimary,
+                    ),
+                  ),
+                  trailing: selected
+                      ? const Icon(
+                          CupertinoIcons.checkmark_alt,
+                          color: AppColors.primary,
+                        )
+                      : null,
+                  onTap: () => widget.onTapOption(option),
+                );
+              },
             ),
           ),
-          const _RowDivider(),
-          _OrgSelectRow(
-            icon: CupertinoIcons.square_stack_3d_up_fill,
-            iconColor: const Color(0xFF7C3AED),
-            label: 'Department',
-            value: _viewModel.department,
-            metrics: m,
-            onTap: () => _pickOption(
-              title: 'Select Department',
-              options: NewBookingViewModel.departmentOptions,
-              current: _viewModel.department,
-              onSelected: _viewModel.setDepartment,
-            ),
-          ),
-          const _RowDivider(),
-          _OrgSelectRow(
-            icon: CupertinoIcons.tag_fill,
-            iconColor: const Color(0xFFF59E0B),
-            label: 'Enquiry for',
-            value: _viewModel.enquiryForSummary,
-            metrics: m,
-            onTap: _pickMultiEnquiry,
-          ),
-          const _RowDivider(),
-          _OrgSelectRow(
-            icon: CupertinoIcons.person_fill,
-            iconColor: const Color(0xFF0EA5E9),
-            label: 'Assigned to',
-            value: _viewModel.assignedTo,
-            placeholder: 'Select user',
-            metrics: m,
-            onTap: () => _pickOption(
-              title: 'Assign to User',
-              options: NewBookingViewModel.userOptions,
-              current: _viewModel.assignedTo,
-              onSelected: _viewModel.setAssignedTo,
-            ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 }
@@ -836,14 +1586,12 @@ class _SectionCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  AnimatedRotation(
-                    turns: expanded ? 0.0 : 0.5,
-                    duration: const Duration(milliseconds: 220),
-                    curve: Curves.easeOutCubic,
-                    child: Icon(
-                      CupertinoIcons.chevron_up,
-                      color: AppColors.textMuted,
-                      size: metrics.iconSize - 1,
+                  Text(
+                    expanded ? 'Hide' : 'Show',
+                    style: TextStyle(
+                      fontSize: metrics.smallFont - 0.5,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textSecondary,
                     ),
                   ),
                 ],
@@ -868,311 +1616,303 @@ class _SectionCard extends StatelessWidget {
   }
 }
 
-class _InlineTextRow extends StatelessWidget {
-  const _InlineTextRow({
+
+
+class _FieldLabel extends StatelessWidget {
+  const _FieldLabel({
     required this.label,
-    required this.hint,
-    required this.controller,
-    required this.metrics,
-    this.keyboardType,
-    this.textCapitalization = TextCapitalization.none,
-    this.textInputAction = TextInputAction.next,
+    this.isRequired = false,
+    this.fontSize = 13,
+    this.fontWeight = FontWeight.w600,
   });
 
   final String label;
-  final String hint;
-  final TextEditingController controller;
-  final _NewBookingMetrics metrics;
-  final TextInputType? keyboardType;
-  final TextCapitalization textCapitalization;
-  final TextInputAction textInputAction;
+  final bool isRequired;
+  final double fontSize;
+  final FontWeight fontWeight;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: metrics.rowPaddingV * 0.35),
-      child: Row(
+    return Text.rich(
+      TextSpan(
+        text: label,
+        style: TextStyle(
+          fontSize: fontSize,
+          fontWeight: fontWeight,
+          color: AppColors.textPrimary,
+        ),
         children: [
-          SizedBox(
-            width: metrics.labelWidth,
-            child: Text(
-              label,
+          if (isRequired)
+            const TextSpan(
+              text: ' *',
               style: TextStyle(
-                fontSize: metrics.bodyFont,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
+                color: Color(0xFFEF4444),
+                fontWeight: FontWeight.w700,
               ),
             ),
-          ),
-          Expanded(
-            child: TextField(
-              controller: controller,
-              keyboardType: keyboardType,
-              textCapitalization: textCapitalization,
-              textInputAction: textInputAction,
-              style: TextStyle(
-                fontSize: metrics.bodyFont,
-                color: AppColors.textPrimary,
-              ),
-              decoration: InputDecoration(
-                hintText: hint,
-                hintStyle: TextStyle(
-                  color: AppColors.textMuted,
-                  fontSize: metrics.bodyFont,
-                ),
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: EdgeInsets.symmetric(
-                  vertical: metrics.rowPaddingV * 0.85,
-                ),
-              ),
-            ),
-          ),
         ],
       ),
     );
   }
 }
 
-class _PrioritySegmentedControl extends StatefulWidget {
-  const _PrioritySegmentedControl({
-    required this.selected,
-    required this.onChanged,
-    required this.fontSize,
+class _StackedTextField extends StatelessWidget {
+  const _StackedTextField({
+    this.label,
+    this.isRequired = false,
+    required this.hint,
+    required this.controller,
+    required this.metrics,
+    this.keyboardType,
+    this.textCapitalization = TextCapitalization.none,
+    this.textInputAction = TextInputAction.next,
+    this.maxLines = 1,
+    this.fillColor = AppColors.surfaceMuted,
   });
 
-  final LeadPriority selected;
-  final ValueChanged<LeadPriority> onChanged;
-  final double fontSize;
-
-  @override
-  State<_PrioritySegmentedControl> createState() =>
-      _PrioritySegmentedControlState();
-}
-
-class _PrioritySegmentedControlState extends State<_PrioritySegmentedControl> {
-  double? _dragLeft;
-
-  Color _priorityColor(LeadPriority priority) {
-    return switch (priority) {
-      LeadPriority.low => const Color(0xFF10B981),
-      LeadPriority.medium => const Color(0xFFF59E0B),
-      LeadPriority.high => const Color(0xFFEF4444),
-    };
-  }
-
-  void _finishDrag(double segmentWidth) {
-    final dragLeft = _dragLeft;
-    if (dragLeft == null) return;
-    final nearestIndex = (dragLeft / segmentWidth).round().clamp(
-      0,
-      LeadPriority.values.length - 1,
-    );
-    setState(() => _dragLeft = null);
-    widget.onChanged(LeadPriority.values[nearestIndex]);
-  }
+  final String? label;
+  final bool isRequired;
+  final String hint;
+  final TextEditingController controller;
+  final _NewBookingMetrics metrics;
+  final TextInputType? keyboardType;
+  final TextCapitalization textCapitalization;
+  final TextInputAction textInputAction;
+  final int maxLines;
+  final Color fillColor;
 
   @override
   Widget build(BuildContext context) {
-    const priorities = LeadPriority.values;
-    final selectedIndex = priorities.indexOf(widget.selected);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (label != null) ...[
+          _FieldLabel(
+            label: label!,
+            isRequired: isRequired,
+            fontSize: metrics.smallFont,
+          ),
+          const SizedBox(height: 6),
+        ],
+        Container(
+          decoration: BoxDecoration(
+            color: fillColor,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: TextField(
+            controller: controller,
+            keyboardType: keyboardType,
+            textCapitalization: textCapitalization,
+            textInputAction: textInputAction,
+            maxLines: maxLines,
+            style: TextStyle(
+              fontSize: metrics.bodyFont,
+              color: AppColors.textPrimary,
+            ),
+            decoration: InputDecoration(
+              hintText: hint,
+              hintStyle: TextStyle(
+                color: AppColors.textMuted,
+                fontSize: metrics.bodyFont,
+              ),
+              border: InputBorder.none,
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 13,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
 
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceMuted,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final segmentWidth = constraints.maxWidth / priorities.length;
-          final maxLeft = constraints.maxWidth - segmentWidth;
-          final isDragging = _dragLeft != null;
-          final currentLeft = _dragLeft ?? (selectedIndex * segmentWidth);
-          final highlightedIndex = isDragging
-              ? (currentLeft / segmentWidth).round().clamp(
-                  0,
-                  priorities.length - 1,
-                )
-              : selectedIndex;
+class _PhoneWithCodeField extends StatelessWidget {
+  const _PhoneWithCodeField({
+    required this.label,
+    required this.countryCode,
+    required this.controller,
+    required this.metrics,
+    required this.onTapCountryCode,
+  });
 
-          return GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onHorizontalDragStart: (details) {
-              setState(() {
-                _dragLeft = (details.localPosition.dx - segmentWidth / 2).clamp(
-                  0.0,
-                  maxLeft,
-                );
-              });
-            },
-            onHorizontalDragUpdate: (details) {
-              setState(() {
-                final base = _dragLeft ?? (selectedIndex * segmentWidth);
-                _dragLeft = (base + details.delta.dx).clamp(0.0, maxLeft);
-              });
-            },
-            onHorizontalDragEnd: (_) => _finishDrag(segmentWidth),
-            onHorizontalDragCancel: () => _finishDrag(segmentWidth),
-            child: Stack(
-              children: [
-                AnimatedPositioned(
-                  duration: isDragging
-                      ? Duration.zero
-                      : const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  left: currentLeft,
-                  top: 0,
-                  bottom: 0,
-                  width: segmentWidth,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(10),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.06),
-                          blurRadius: 6,
-                          offset: const Offset(0, 2),
+  final String label;
+  final String countryCode;
+  final TextEditingController controller;
+  final _NewBookingMetrics metrics;
+  final VoidCallback onTapCountryCode;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _FieldLabel(
+          label: label,
+          isRequired: true,
+          fontSize: metrics.smallFont,
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Material(
+              color: AppColors.surfaceMuted,
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: onTapCountryCode,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 13,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        countryCode,
+                        style: TextStyle(
+                          fontSize: metrics.bodyFont,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primaryDark,
                         ),
-                      ],
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(
+                        CupertinoIcons.chevron_down,
+                        size: 13,
+                        color: AppColors.primaryDark,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceMuted,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: TextField(
+                  controller: controller,
+                  keyboardType: TextInputType.phone,
+                  textInputAction: TextInputAction.next,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(10),
+                  ],
+                  style: TextStyle(
+                    fontSize: metrics.bodyFont,
+                    color: AppColors.textPrimary,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: '10-digit mobile number',
+                    hintStyle: TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: metrics.bodyFont,
+                    ),
+                    border: InputBorder.none,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 13,
                     ),
                   ),
                 ),
-                Row(
-                  children: List.generate(priorities.length, (index) {
-                    final priority = priorities[index];
-                    final isSelected = index == highlightedIndex;
-                    final label = switch (priority) {
-                      LeadPriority.low => 'Low',
-                      LeadPriority.medium => 'Medium',
-                      LeadPriority.high => 'High',
-                    };
-                    final activeColor = _priorityColor(priority);
-
-                    return Expanded(
-                      child: GestureDetector(
-                        onTap: () => widget.onChanged(priority),
-                        behavior: HitTestBehavior.opaque,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              if (isSelected) ...[
-                                Container(
-                                  width: 6,
-                                  height: 6,
-                                  decoration: BoxDecoration(
-                                    color: activeColor,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: 5),
-                              ],
-                              AnimatedDefaultTextStyle(
-                                duration: const Duration(milliseconds: 180),
-                                style: TextStyle(
-                                  fontSize: widget.fontSize,
-                                  fontWeight: isSelected
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  color: isSelected
-                                      ? activeColor
-                                      : AppColors.textSecondary,
-                                ),
-                                child: Text(label),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _OrgSelectRow extends StatelessWidget {
-  const _OrgSelectRow({
-    required this.icon,
-    required this.iconColor,
-    required this.label,
-    required this.value,
-    required this.metrics,
-    required this.onTap,
-    this.placeholder = 'Select',
-  });
-
-  final IconData icon;
-  final Color iconColor;
-  final String label;
-  final String? value;
-  final _NewBookingMetrics metrics;
-  final VoidCallback onTap;
-  final String placeholder;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Padding(
-        padding: EdgeInsets.symmetric(vertical: metrics.rowPaddingV),
-        child: Row(
-          children: [
-            Container(
-              width: metrics.iconBoxSize,
-              height: metrics.iconBoxSize,
-              decoration: BoxDecoration(
-                color: iconColor.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(10),
               ),
-              child: Icon(icon, size: metrics.iconSize, color: iconColor),
-            ),
-            const SizedBox(width: 14),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: metrics.bodyFont,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                value ?? placeholder,
-                textAlign: TextAlign.end,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: metrics.bodyFont,
-                  color: value == null
-                      ? AppColors.textMuted
-                      : AppColors.textPrimary,
-                  fontWeight: value == null ? FontWeight.w400 : FontWeight.w600,
-                ),
-              ),
-            ),
-            const SizedBox(width: 4),
-            Icon(
-              CupertinoIcons.chevron_forward,
-              size: metrics.iconSize - 2,
-              color: AppColors.textMuted,
             ),
           ],
         ),
-      ),
+      ],
     );
   }
 }
+
+class _StackedSelectField extends StatelessWidget {
+  const _StackedSelectField({
+    required this.label,
+    this.isRequired = false,
+    required this.value,
+    required this.placeholder,
+    required this.metrics,
+    required this.onTap,
+    this.locked = false,
+    this.trailingIcon,
+  });
+
+  final String label;
+  final bool isRequired;
+  final String? value;
+  final String placeholder;
+  final _NewBookingMetrics metrics;
+  final VoidCallback? onTap;
+  final bool locked;
+  final IconData? trailingIcon;
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = locked
+        ? CupertinoIcons.lock_fill
+        : (trailingIcon ?? CupertinoIcons.chevron_forward);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _FieldLabel(
+          label: label,
+          isRequired: isRequired,
+          fontSize: metrics.smallFont,
+        ),
+        const SizedBox(height: 6),
+        Material(
+          color: AppColors.surfaceMuted,
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      value ?? placeholder,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: metrics.bodyFont,
+                        color: value == null
+                            ? AppColors.textSecondary
+                            : AppColors.textPrimary,
+                        fontWeight: value == null
+                            ? FontWeight.w400
+                            : FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(
+                    icon,
+                    size: metrics.iconSize - 2,
+                    color: trailingIcon != null && !locked
+                        ? AppColors.primary
+                        : AppColors.textSecondary,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+
 
 class _RowDivider extends StatelessWidget {
   const _RowDivider();
@@ -1180,5 +1920,89 @@ class _RowDivider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const Divider(height: 1, color: AppColors.surfaceMuted);
+  }
+}
+
+class _FormSectionSkeleton extends StatelessWidget {
+  const _FormSectionSkeleton({required this.metrics});
+
+  final _NewBookingMetrics metrics;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.fromLTRB(
+        metrics.cardPaddingH,
+        metrics.cardPaddingV,
+        metrics.cardPaddingH,
+        metrics.cardPaddingV,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(metrics.cardRadius),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Row(
+            children: [
+              SkeletonBox(width: 28, height: 28, borderRadius: 8),
+              SizedBox(width: 10),
+              SkeletonBox(width: 130, height: 16, borderRadius: 6),
+            ],
+          ),
+          const SizedBox(height: 14),
+          for (var i = 0; i < 4; i++) ...[
+            if (i > 0) const _RowDivider(),
+            Padding(
+              padding: EdgeInsets.symmetric(vertical: metrics.rowPaddingV),
+              child: Row(
+                children: [
+                  SkeletonBox(
+                    width: metrics.labelWidth * 0.85,
+                    height: 14,
+                    borderRadius: 6,
+                  ),
+                  const SizedBox(width: 14),
+                  const Expanded(
+                    child: SkeletonBox(
+                      width: double.infinity,
+                      height: 16,
+                      borderRadius: 6,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DropdownListSkeleton extends StatelessWidget {
+  const _DropdownListSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: List.generate(5, (index) {
+          final width = index.isEven ? 180.0 : 140.0;
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 11),
+            child: Row(
+              children: [
+                SkeletonBox(width: width, height: 15, borderRadius: 6),
+              ],
+            ),
+          );
+        }),
+      ),
+    );
   }
 }

@@ -1,15 +1,23 @@
 import 'package:flutter/material.dart';
 
+/// Global [MediaQuery] metrics initialized once in [MaterialApp.builder].
 class Responsive {
   const Responsive._();
 
   static double width = 390;
   static double height = 844;
+  static EdgeInsets padding = EdgeInsets.zero;
+
+  static double get safeTop => padding.top;
+  static double get safeBottom => padding.bottom;
+  static bool get isCompact => width < 360;
+  static bool get isTablet => width >= 600;
 
   static void init(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    width = size.width;
-    height = size.height;
+    final mq = MediaQuery.of(context);
+    width = mq.size.width;
+    height = mq.size.height;
+    padding = mq.padding;
   }
 
   static double w(double fraction, {double? min, double? max}) {
@@ -32,4 +40,8 @@ class Responsive {
     if (max != null && value > max) value = max;
     return value;
   }
+
+  /// Scales fixed-design dimensions (icons, radii, spacing) proportionally.
+  static double r(double base, {double? min, double? max}) =>
+      sp(base, min: min, max: max);
 }

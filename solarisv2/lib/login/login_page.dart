@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lottie/lottie.dart';
 import '../theme/app_theme.dart';
 import '../theme/responsive.dart';
 import '../widgets/bottom_nav.dart';
 import '../widgets/pulsing_loader.dart';
+import '../widgets/tactile_scale.dart';
 import 'login_viewmodel.dart';
 
 class LoginPage extends StatefulWidget {
@@ -88,12 +90,20 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
         children: [
           _LoginAmbientBackground(animation: _ambientController),
           SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 24,
-                ),
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: () => FocusScope.of(context).unfocus(),
+              child: Center(
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  physics: const BouncingScrollPhysics(
+                    parent: AlwaysScrollableScrollPhysics(),
+                  ),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: Responsive.w(0.06, min: 16, max: 28),
+                    vertical: Responsive.h(0.03, min: 16, max: 28),
+                  ),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 420),
                   child: Column(
@@ -107,7 +117,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                             children: [
                               Lottie.asset(
                                 'assets/animations/solar_windmills.json',
-                                height: 165,
+                                height: Responsive.h(0.2, min: 130, max: 185),
                                 fit: BoxFit.contain,
                               ),
 
@@ -147,6 +157,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                   ),
                 ),
               ),
+            ),
             ),
           ),
         ],
@@ -222,9 +233,11 @@ class _LoginFormContentState extends State<LoginFormContent> {
     if (!mounted) return;
 
     if (!success) {
+      HapticFeedback.mediumImpact();
       widget.onValidationFailed?.call();
       return;
     }
+    HapticFeedback.lightImpact();
 
     Navigator.of(context).pushAndRemoveUntil(
       PageRouteBuilder<void>(
@@ -366,22 +379,20 @@ class _LoginFormContentState extends State<LoginFormContent> {
               ),
             ),
             SizedBox(height: actionGap),
-            SizedBox(
-              height: buttonHeight,
-              child: FilledButton(
-                onPressed: _viewModel.isLoading ? null : _login,
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  disabledBackgroundColor: AppColors.primary.withValues(
-                    alpha: 0.7,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  elevation: 0,
+            TactileScale(
+              onTap: _viewModel.isLoading ? null : _login,
+              enableHaptic: true,
+              child: Container(
+                height: buttonHeight,
+                decoration: BoxDecoration(
+                  color: _viewModel.isLoading
+                      ? AppColors.primary.withValues(alpha: 0.7)
+                      : AppColors.primary,
+                  borderRadius: BorderRadius.circular(16),
                 ),
+                alignment: Alignment.center,
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
+                  duration: const Duration(milliseconds: 200),
                   child: _viewModel.isLoading
                       ? const PulsingLoader(key: ValueKey('loading'))
                       : const Text(
@@ -442,8 +453,10 @@ class _CompanyBadgeChip extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          GestureDetector(
+          TactileScale(
             onTap: onChangeTap,
+            enableHaptic: true,
+            pressedScale: 0.94,
             child: const Text(
               'Change',
               style: TextStyle(

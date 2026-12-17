@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
+
+import '../Home/home_view.dart';
 import '../dashboard/dashboard_page.dart';
 import '../new_booking/new_booking_page_view.dart';
 import '../report/report_page.dart';
 import '../settings/settings_page.dart';
-import '../Home/home_view.dart';
 import '../theme/app_theme.dart';
 import '../theme/responsive.dart';
+import 'tactile_scale.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -16,7 +20,7 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   final GlobalKey<HomePageState> _homeKey = GlobalKey<HomePageState>();
-  int _selectedIndex = 0;
+  final ValueNotifier<int> _selectedIndex = ValueNotifier<int>(0);
 
   late final List<Widget> _pages = [
     HomePage(key: _homeKey),
@@ -26,92 +30,109 @@ class _AppShellState extends State<AppShell> {
   ];
 
   @override
+  void dispose() {
+    _selectedIndex.dispose();
+    super.dispose();
+  }
+
+  void _onTabSelected(int index) {
+    if (_selectedIndex.value == index) return;
+    final returningToLeads = index == 0;
+    _selectedIndex.value = index;
+    if (returningToLeads) {
+      _homeKey.currentState?.refreshLeads();
+    }
+  }
+
+  Future<void> _openNewBooking() async {
+    await Navigator.of(context).push(
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 420),
+        reverseTransitionDuration: const Duration(milliseconds: 320),
+        pageBuilder: (_, _, _) => const NewBookingPage(),
+        transitionsBuilder: (_, animation, _, child) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: const Cubic(0.32, 0.72, 0, 1),
+            reverseCurve: const Cubic(0.32, 0.72, 0, 1),
+          );
+          return SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 1),
+              end: Offset.zero,
+            ).animate(curved),
+            child: RepaintBoundary(child: child),
+          );
+        },
+      ),
+    );
+    _homeKey.currentState?.refreshLeads();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.surface,
-        titleSpacing: 20,
-        title: const Text(
-          'Solaris',
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.w700,
-            color: AppColors.textPrimary,
-            letterSpacing: -0.3,
-          ),
-        ),
-        actions: [
-          if (_selectedIndex == 0)
-            Padding(
-              padding: const EdgeInsets.only(right: 16),
-              child: Material(
-                color: AppColors.primarySoft,
-                shape: const CircleBorder(),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () async {
-                    await Navigator.of(context).push(
-                      PageRouteBuilder<void>(
-                        transitionDuration: const Duration(milliseconds: 420),
-                        reverseTransitionDuration: const Duration(
-                          milliseconds: 320,
-                        ),
-                        pageBuilder: (_, _, _) => const NewBookingPage(),
-                        transitionsBuilder: (_, animation, _, child) {
-                          final curved = CurvedAnimation(
-                            parent: animation,
-                            curve: Curves.easeInOutCubic,
-                            reverseCurve: Curves.easeInOutCubic,
-                          );
-                          return SlideTransition(
-                            position: Tween<Offset>(
-                              begin: const Offset(0, -1),
-                              end: Offset.zero,
-                            ).animate(curved),
-                            child: RepaintBoundary(child: child),
-                          );
-                        },
-                      ),
-                    );
-                    _homeKey.currentState?.refreshLeads();
-                  },
-                  child: SizedBox(
-                    width: Responsive.w(0.102, min: 36, max: 44),
-                    height: Responsive.w(0.102, min: 36, max: 44),
-                    child: Icon(
-                      Icons.add,
-                      color: AppColors.primaryDark,
-                      size: Responsive.w(0.056, min: 20, max: 24),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, color: AppColors.border),
-        ),
-      ),
+      backgroundColor: const Color(0xFFF3F4FF),
       body: Stack(
         children: [
-          IndexedStack(index: _selectedIndex, children: _pages),
+          SafeArea(
+            bottom: false,
+            child: ValueListenableBuilder<int>(
+              valueListenable: _selectedIndex,
+              builder: (context, index, _) =>
+                  IndexedStack(index: index, children: _pages),
+            ),
+          ),
           Positioned(
-            left: 16,
-            right: 16,
-            bottom: 16,
+            left: Responsive.w(0.04, min: 12, max: 22),
+            right: Responsive.w(0.04, min: 12, max: 22),
+            bottom: Responsive.h(0.016, min: 10, max: 18),
             child: SafeArea(
               top: false,
-              child: _FloatingBottomNav(
-                selectedIndex: _selectedIndex,
-                onTap: (index) {
-                  final returningToLeads = _selectedIndex != 0 && index == 0;
-                  setState(() => _selectedIndex = index);
-                  if (returningToLeads) {
-                    _homeKey.currentState?.refreshLeads();
-                  }
-                },
+              child: Row(
+                children: [
+                  Expanded(
+                    child: ValueListenableBuilder<int>(
+                      valueListenable: _selectedIndex,
+                      builder: (context, index, _) => _FloatingBottomNav(
+                        selectedIndex: index,
+                        onTap: _onTabSelected,
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: Responsive.r(12, min: 8, max: 16)),
+                  TactileScale(
+                    onTap: _openNewBooking,
+                    enableHaptic: true,
+                    pressedScale: 0.92,
+                    child: Container(
+                      width: Responsive.r(58, min: 50, max: 64),
+                      height: Responsive.r(58, min: 50, max: 64),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFF3B82F6), Color(0xFF4F46E5)],
+                        ),
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(
+                              0xFF4F46E5,
+                            ).withValues(alpha: 0.32),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: Icon(
+                        Icons.add_rounded,
+                        color: Colors.white,
+                        size: Responsive.r(28, min: 24, max: 32),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -131,8 +152,17 @@ class _FloatingBottomNav extends StatefulWidget {
   State<_FloatingBottomNav> createState() => _FloatingBottomNavState();
 }
 
-class _FloatingBottomNavState extends State<_FloatingBottomNav> {
-  double? _dragLeft;
+class _FloatingBottomNavState extends State<_FloatingBottomNav>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pillController =
+      AnimationController.unbounded(vsync: this);
+  late final ValueNotifier<int> _highlightedIndex = ValueNotifier<int>(
+    widget.selectedIndex,
+  );
+
+  double _tabWidth = 0;
+  double _rawDragLeft = 0;
+  bool _isDragging = false;
 
   static const List<_NavItemData> _items = [
     _NavItemData(
@@ -140,30 +170,124 @@ class _FloatingBottomNavState extends State<_FloatingBottomNav> {
       icon: Icons.bar_chart_rounded,
       activeIcon: Icons.bar_chart_rounded,
     ),
-    _NavItemData(
-      label: 'Dashboard',
-      icon: Icons.today_outlined,
-      activeIcon: Icons.today_outlined,
-    ),
     _NavItemData(label: 'Customer', assetPath: 'assets/icons/customers.png'),
     _NavItemData(label: 'Task', assetPath: 'assets/icons/task.png'),
   ];
 
-  void _finishDrag(double tabWidth) {
-    final dragLeft = _dragLeft;
-    if (dragLeft == null) return;
-    final nearestIndex = (dragLeft / tabWidth).round().clamp(
+  // Critically damped spring for button taps (no overshoot); under-damped for drag release.
+  static final SpringDescription _tapSpring =
+      SpringDescription.withDampingRatio(
+        mass: 1.0,
+        stiffness: 420.0,
+        ratio: 1.0,
+      );
+  static final SpringDescription _dragSpring =
+      SpringDescription.withDampingRatio(
+        mass: 1.0,
+        stiffness: 380.0,
+        ratio: 0.82,
+      );
+
+  @override
+  void didUpdateWidget(covariant _FloatingBottomNav oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selectedIndex != widget.selectedIndex && !_isDragging) {
+      _highlightedIndex.value = widget.selectedIndex;
+      if (_tabWidth > 0) {
+        _animatePillTo(widget.selectedIndex * _tabWidth, spring: _tapSpring);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _pillController.dispose();
+    _highlightedIndex.dispose();
+    super.dispose();
+  }
+
+  double _rubberBand(double value, double maxBound) {
+    if (value < 0) {
+      final overshoot = -value;
+      return -((overshoot * _tabWidth * 0.45) / (_tabWidth + 0.45 * overshoot));
+    }
+    if (value > maxBound) {
+      final overshoot = value - maxBound;
+      return maxBound +
+          ((overshoot * _tabWidth * 0.45) / (_tabWidth + 0.45 * overshoot));
+    }
+    return value;
+  }
+
+  void _animatePillTo(
+    double target, {
+    required SpringDescription spring,
+    double velocity = 0.0,
+  }) {
+    final simulation = SpringSimulation(
+      spring,
+      _pillController.value,
+      target,
+      velocity,
+    );
+    _pillController.animateWith(simulation);
+  }
+
+  void _onDragStart(DragStartDetails details, double maxLeft) {
+    _pillController.stop();
+    _isDragging = true;
+    final clamped = (details.localPosition.dx - _tabWidth / 2).clamp(
+      0.0,
+      maxLeft,
+    );
+    _rawDragLeft = _pillController.value;
+    if ((_rawDragLeft - clamped).abs() > _tabWidth * 0.5) {
+      _rawDragLeft = clamped;
+      _pillController.value = clamped;
+    }
+    _updateHighlight(_rawDragLeft);
+  }
+
+  void _onDragUpdate(DragUpdateDetails details, double maxLeft) {
+    _rawDragLeft += details.delta.dx;
+    _pillController.value = _rubberBand(_rawDragLeft, maxLeft);
+    _updateHighlight(_rawDragLeft.clamp(0.0, maxLeft));
+  }
+
+  void _onDragEnd(double velocityPxPerSec, double maxLeft) {
+    if (!_isDragging) return;
+    _isDragging = false;
+    final projected = (_rawDragLeft + velocityPxPerSec * 0.12).clamp(
+      0.0,
+      maxLeft,
+    );
+    final targetIndex = (projected / _tabWidth).round().clamp(
       0,
       _items.length - 1,
     );
-    setState(() => _dragLeft = null);
-    widget.onTap(nearestIndex);
+    final targetLeft = targetIndex * _tabWidth;
+    _highlightedIndex.value = targetIndex;
+
+    if (targetIndex != widget.selectedIndex) {
+      HapticFeedback.selectionClick();
+      widget.onTap(targetIndex);
+    }
+    _animatePillTo(targetLeft, spring: _dragSpring, velocity: velocityPxPerSec);
+  }
+
+  void _updateHighlight(double left) {
+    if (_tabWidth <= 0) return;
+    final idx = (left / _tabWidth).round().clamp(0, _items.length - 1);
+    if (_highlightedIndex.value != idx) {
+      _highlightedIndex.value = idx;
+      HapticFeedback.selectionClick();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(36),
@@ -178,113 +302,167 @@ class _FloatingBottomNavState extends State<_FloatingBottomNav> {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final tabWidth = constraints.maxWidth / _items.length;
-          final maxLeft = constraints.maxWidth - tabWidth;
-          final isDragging = _dragLeft != null;
-          final currentLeft = _dragLeft ?? (widget.selectedIndex * tabWidth);
-          final highlightedIndex = isDragging
-              ? (currentLeft / tabWidth).round().clamp(0, _items.length - 1)
-              : widget.selectedIndex;
+          final newTabWidth = constraints.maxWidth / _items.length;
+          if (_tabWidth == 0) {
+            _pillController.value = widget.selectedIndex * newTabWidth;
+          } else if (_tabWidth != newTabWidth && !_isDragging) {
+            _pillController.value = widget.selectedIndex * newTabWidth;
+          }
+          _tabWidth = newTabWidth;
+          final maxLeft = constraints.maxWidth - _tabWidth;
 
           return GestureDetector(
             behavior: HitTestBehavior.translucent,
-            onHorizontalDragStart: (details) {
-              setState(() {
-                _dragLeft = (details.localPosition.dx - tabWidth / 2).clamp(
-                  0.0,
-                  maxLeft,
-                );
-              });
-            },
-            onHorizontalDragUpdate: (details) {
-              setState(() {
-                final base = _dragLeft ?? (widget.selectedIndex * tabWidth);
-                _dragLeft = (base + details.delta.dx).clamp(0.0, maxLeft);
-              });
-            },
-            onHorizontalDragEnd: (_) => _finishDrag(tabWidth),
-            onHorizontalDragCancel: () => _finishDrag(tabWidth),
-            child: Stack(
-              children: [
-                AnimatedPositioned(
-                  duration: isDragging
-                      ? Duration.zero
-                      : const Duration(milliseconds: 260),
-                  curve: Curves.easeOutCubic,
-                  left: currentLeft,
-                  top: 0,
-                  bottom: 0,
-                  width: tabWidth,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: AppColors.primaryLight.withValues(alpha: 0.75),
-                      borderRadius: BorderRadius.circular(28),
-                      border: Border.all(
-                        color: AppColors.primaryBorder.withValues(alpha: 0.6),
+            onHorizontalDragStart: (d) => _onDragStart(d, maxLeft),
+            onHorizontalDragUpdate: (d) => _onDragUpdate(d, maxLeft),
+            onHorizontalDragEnd: (d) =>
+                _onDragEnd(d.primaryVelocity ?? 0.0, maxLeft),
+            onHorizontalDragCancel: () => _onDragEnd(0.0, maxLeft),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(28),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: RepaintBoundary(
+                        child: AnimatedBuilder(
+                          animation: _pillController,
+                          builder: (context, child) {
+                            final raw = _pillController.value;
+                            double visualLeft = raw.clamp(0.0, maxLeft);
+                            double visualWidth = _tabWidth;
+                            if (raw < 0) {
+                              final squish = (-raw).clamp(
+                                0.0,
+                                _tabWidth * 0.24,
+                              );
+                              visualLeft = 0.0;
+                              visualWidth = _tabWidth - squish;
+                            } else if (raw > maxLeft) {
+                              final squish = (raw - maxLeft).clamp(
+                                0.0,
+                                _tabWidth * 0.24,
+                              );
+                              visualWidth = _tabWidth - squish;
+                              visualLeft = maxLeft + squish;
+                            }
+
+                            return Transform.translate(
+                              offset: Offset(visualLeft, 0),
+                              child: SizedBox(width: visualWidth, child: child),
+                            );
+                          },
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryLight.withValues(
+                                alpha: 0.72,
+                              ),
+                              borderRadius: BorderRadius.circular(28),
+                              border: Border.all(
+                                color: AppColors.primaryBorder.withValues(
+                                  alpha: 0.55,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                Row(
-                  children: List.generate(_items.length, (index) {
-                    final item = _items[index];
-                    final isSelected = index == highlightedIndex;
+                  ValueListenableBuilder<int>(
+                    valueListenable: _highlightedIndex,
+                    builder: (context, highlightedIndex, _) {
+                      return Row(
+                        children: List.generate(_items.length, (index) {
+                          final item = _items[index];
+                          final isSelected = index == highlightedIndex;
 
-                    return Expanded(
-                      child: GestureDetector(
-                        onTap: () => widget.onTap(index),
-                        behavior: HitTestBehavior.opaque,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              AnimatedScale(
-                                scale: isSelected ? 1.08 : 1.0,
-                                duration: const Duration(milliseconds: 220),
-                                curve: Curves.easeOutCubic,
-                                child: item.assetPath != null
-                                    ? Image.asset(
-                                        item.assetPath!,
-                                        width: 22,
-                                        height: 22,
-                                        color: isSelected
-                                            ? AppColors.primaryDark
-                                            : AppColors.textSecondary,
-                                      )
-                                    : Icon(
-                                        isSelected
-                                            ? item.activeIcon
-                                            : item.icon,
-                                        size: 22,
+                          return Expanded(
+                            child: GestureDetector(
+                              onTap: () {
+                                if (index != widget.selectedIndex) {
+                                  HapticFeedback.selectionClick();
+                                  widget.onTap(index);
+                                }
+                              },
+                              behavior: HitTestBehavior.opaque,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 7,
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    AnimatedScale(
+                                      scale: isSelected ? 1.08 : 1.0,
+                                      duration: const Duration(
+                                        milliseconds: 200,
+                                      ),
+                                      curve: const Cubic(0.23, 1, 0.32, 1),
+                                      child: item.assetPath != null
+                                          ? Image.asset(
+                                              item.assetPath!,
+                                              width: Responsive.r(
+                                                20,
+                                                min: 18,
+                                                max: 23,
+                                              ),
+                                              height: Responsive.r(
+                                                20,
+                                                min: 18,
+                                                max: 23,
+                                              ),
+                                              color: isSelected
+                                                  ? AppColors.primaryDark
+                                                  : AppColors.textSecondary,
+                                            )
+                                          : Icon(
+                                              isSelected
+                                                  ? item.activeIcon
+                                                  : item.icon,
+                                              size: Responsive.r(
+                                                20,
+                                                min: 18,
+                                                max: 23,
+                                              ),
+                                              color: isSelected
+                                                  ? AppColors.primaryDark
+                                                  : AppColors.textSecondary,
+                                            ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    AnimatedDefaultTextStyle(
+                                      duration: const Duration(
+                                        milliseconds: 200,
+                                      ),
+                                      curve: const Cubic(0.23, 1, 0.32, 1),
+                                      style: TextStyle(
+                                        fontSize: Responsive.sp(
+                                          11,
+                                          min: 10,
+                                          max: 12.5,
+                                        ),
+                                        fontWeight: isSelected
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
                                         color: isSelected
                                             ? AppColors.primaryDark
                                             : AppColors.textSecondary,
                                       ),
-                              ),
-                              const SizedBox(height: 3),
-                              AnimatedDefaultTextStyle(
-                                duration: const Duration(milliseconds: 220),
-                                curve: Curves.easeOutCubic,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: isSelected
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  color: isSelected
-                                      ? AppColors.primaryDark
-                                      : AppColors.textSecondary,
+                                      child: Text(item.label),
+                                    ),
+                                  ],
                                 ),
-                                child: Text(item.label),
                               ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
-                ),
-              ],
+                            ),
+                          );
+                        }),
+                      );
+                    },
+                  ),
+                ],
+              ),
             ),
           );
         },

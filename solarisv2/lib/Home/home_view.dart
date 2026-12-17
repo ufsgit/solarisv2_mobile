@@ -7,7 +7,8 @@ import 'package:flutter/services.dart';
 import '../detailed_page/detailed_page.dart';
 import '../theme/app_theme.dart';
 import '../theme/responsive.dart';
-import '../widgets/pulsing_loader.dart';
+import '../widgets/skeleton_box.dart';
+import '../widgets/tactile_scale.dart';
 import 'home_model.dart';
 import 'home_viewmodel.dart';
 
@@ -63,7 +64,7 @@ class HomePageState extends State<HomePage> {
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
             child: Container(
-              color: AppColors.surface.withValues(alpha: 0.92),
+              color: AppColors.surface.withValues(alpha: 0.94),
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
               child: SafeArea(
                 top: false,
@@ -133,39 +134,53 @@ class HomePageState extends State<HomePage> {
 
   Future<void> _openLeadDetail(LeadItem item) async {
     HapticFeedback.lightImpact();
-    await Navigator.of(context).push(
-      CupertinoPageRoute<void>(builder: (_) => DetailedPage(lead: item)),
-    );
+    await Navigator.of(
+      context,
+    ).push(CupertinoPageRoute<void>(builder: (_) => DetailedPage(lead: item)));
     refreshLeads();
   }
 
   @override
   Widget build(BuildContext context) {
-    final hPad = Responsive.w(0.042, min: 14, max: 22);
+    final hPad = Responsive.w(0.042, min: 14, max: 20);
 
     return ListenableBuilder(
       listenable: _viewModel,
       builder: (context, _) {
         final filtered = _viewModel.filteredLeads;
 
-        return ColoredBox(
-          color: AppColors.background,
-          child: Column(
-            children: [
-              _FloatingSearchHeader(
-                hPad: hPad,
-                controller: _searchController,
-                searchQuery: _viewModel.searchQuery,
-                statusFilter: _viewModel.statusFilter,
-                onSearchChanged: _viewModel.setSearchQuery,
-                onClearSearch: () {
-                  _searchController.clear();
-                  _viewModel.setSearchQuery('');
-                },
-                onOpenFilterSheet: _showFilterSheet,
-              ),
-              Expanded(child: _buildBody(filtered, hPad)),
-            ],
+        return Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFFEEF0FF), Color(0xFFF7F8FF), Color(0xFFF4F5FF)],
+            ),
+          ),
+          child: SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                _LeadsHeader(
+                  hPad: hPad,
+                  leadCount: filtered.length,
+                  controller: _searchController,
+                  searchQuery: _viewModel.searchQuery,
+                  statusFilter: _viewModel.statusFilter,
+                  onSearchChanged: _viewModel.setSearchQuery,
+                  onClearSearch: () {
+                    _searchController.clear();
+                    _viewModel.setSearchQuery('');
+                  },
+                  onOpenFilterSheet: _showFilterSheet,
+                  onClearFilter: () {
+                    HapticFeedback.selectionClick();
+                    _viewModel.setStatusFilter('All');
+                  },
+                ),
+                Expanded(child: _buildBody(filtered, hPad)),
+              ],
+            ),
           ),
         );
       },
@@ -174,9 +189,7 @@ class HomePageState extends State<HomePage> {
 
   Widget _buildBody(List<LeadItem> filtered, double hPad) {
     if (_viewModel.isLoading && filtered.isEmpty) {
-      return const Center(
-        child: PulsingLoader(color: AppColors.primary, dotSize: 10),
-      );
+      return _LeadListSkeleton(hPad: hPad);
     }
 
     if (_viewModel.errorMessage != null && filtered.isEmpty) {
@@ -211,26 +224,21 @@ class HomePageState extends State<HomePage> {
       onRefresh: () => _viewModel.loadLeads(refresh: true),
       child: ListView.separated(
         controller: _scrollController,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         physics: const BouncingScrollPhysics(
           parent: AlwaysScrollableScrollPhysics(),
         ),
         padding: EdgeInsets.fromLTRB(
           hPad,
-          Responsive.h(0.014, min: 10, max: 16),
+          8,
           hPad,
-          Responsive.h(0.13, min: 96, max: 124),
+          Responsive.h(0.13, min: 96, max: 124) + Responsive.safeBottom,
         ),
         itemCount: itemCount,
-        separatorBuilder: (_, _) =>
-            SizedBox(height: Responsive.h(0.014, min: 10, max: 14)),
+        separatorBuilder: (_, _) => const SizedBox(height: 12),
         itemBuilder: (context, index) {
           if (index >= filtered.length) {
-            return const Padding(
-              padding: EdgeInsets.symmetric(vertical: 18),
-              child: Center(
-                child: PulsingLoader(color: AppColors.primary, dotSize: 8),
-              ),
-            );
+            return const _LeadCardSkeleton();
           }
           final item = filtered[index];
           return _PressableLeadCard(
@@ -243,152 +251,261 @@ class HomePageState extends State<HomePage> {
   }
 }
 
-class _FloatingSearchHeader extends StatelessWidget {
-  const _FloatingSearchHeader({
+class _LeadsHeader extends StatelessWidget {
+  const _LeadsHeader({
     required this.hPad,
+    required this.leadCount,
     required this.controller,
     required this.searchQuery,
     required this.statusFilter,
     required this.onSearchChanged,
     required this.onClearSearch,
     required this.onOpenFilterSheet,
+    required this.onClearFilter,
   });
 
   final double hPad;
+  final int leadCount;
   final TextEditingController controller;
   final String searchQuery;
   final String statusFilter;
   final ValueChanged<String> onSearchChanged;
   final VoidCallback onClearSearch;
   final VoidCallback onOpenFilterSheet;
+  final VoidCallback onClearFilter;
 
   @override
   Widget build(BuildContext context) {
-    final controlSize = Responsive.w(0.112, min: 40, max: 48);
-    final iconSize = Responsive.w(0.048, min: 18, max: 22);
+    final controlSize = Responsive.w(0.112, min: 42, max: 48);
     final hasFilter = statusFilter != 'All';
 
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-        child: Container(
-          decoration: BoxDecoration(
-            color: AppColors.surface.withValues(alpha: 0.85),
-            border: Border(
-              bottom: BorderSide(
-                color: AppColors.border.withValues(alpha: 0.5),
-              ),
-            ),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+    return Padding(
+      padding: EdgeInsets.fromLTRB(hPad, 10, hPad, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  hPad,
-                  Responsive.h(0.014, min: 10, max: 16),
-                  hPad,
-                  Responsive.h(0.01, min: 8, max: 12),
-                ),
-                child: Row(
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Container(
-                        height: controlSize,
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceMuted,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: TextField(
-                          controller: controller,
-                          onChanged: onSearchChanged,
-                          style: TextStyle(
-                            fontSize: Responsive.sp(15, min: 13.5, max: 16.5),
-                            color: AppColors.textPrimary,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: 'Search leads, phone...',
-                            hintStyle: TextStyle(
-                              color: AppColors.textSecondary,
-                              fontSize: Responsive.sp(14.5, min: 13, max: 16),
-                            ),
-                            prefixIcon: Icon(
-                              CupertinoIcons.search,
-                              color: AppColors.textSecondary,
-                              size: iconSize,
-                            ),
-                            suffixIcon: searchQuery.isNotEmpty
-                                ? IconButton(
-                                    onPressed: onClearSearch,
-                                    icon: Icon(
-                                      CupertinoIcons.xmark_circle_fill,
-                                      size: 18,
-                                      color: AppColors.textMuted,
-                                    ),
-                                  )
-                                : null,
-                            border: InputBorder.none,
-                            contentPadding: EdgeInsets.symmetric(
-                              vertical: (controlSize - 22) / 2,
-                            ),
-                          ),
-                        ),
+                    Text(
+                      'Solaris',
+                      style: TextStyle(
+                        fontSize: Responsive.sp(12.5, min: 11.5, max: 14),
+                        fontWeight: FontWeight.w600,
+                        color: const Color(0xFF6366F1),
                       ),
                     ),
-                    SizedBox(width: Responsive.w(0.025, min: 8, max: 12)),
-                    Material(
-                      color: hasFilter
-                          ? AppColors.primary
-                          : AppColors.primarySoft,
-                      borderRadius: BorderRadius.circular(14),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(14),
-                        onTap: onOpenFilterSheet,
-                        child: SizedBox(
-                          width: controlSize,
-                          height: controlSize,
-                          child: Icon(
-                            CupertinoIcons.slider_horizontal_3,
-                            color: hasFilter ? Colors.white : AppColors.primary,
-                            size: iconSize,
-                          ),
-                        ),
+                    Text(
+                      'Leads',
+                      style: TextStyle(
+                        fontSize: Responsive.sp(26, min: 23, max: 29),
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.6,
+                        color: AppColors.textPrimary,
+                        height: 1.15,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '$leadCount ${leadCount == 1 ? 'lead' : 'leads'}',
+                      style: TextStyle(
+                        fontSize: Responsive.sp(12.5, min: 11.5, max: 14),
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textSecondary,
                       ),
                     ),
                   ],
                 ),
               ),
+              Container(
+                width: Responsive.r(42, min: 36, max: 48),
+                height: Responsive.r(42, min: 36, max: 48),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF3B82F6), Color(0xFF6366F1)],
+                  ),
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.primary.withValues(alpha: 0.25),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                alignment: Alignment.center,
+                child: const Text(
+                  'S',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
             ],
           ),
-        ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  height: controlSize,
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: AppColors.border.withValues(alpha: 0.65),
+                    ),
+                  ),
+                  child: TextField(
+                    controller: controller,
+                    onChanged: onSearchChanged,
+                    style: TextStyle(
+                      fontSize: Responsive.sp(14.5, min: 13.5, max: 16),
+                      color: AppColors.textPrimary,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: 'Search leads, phone...',
+                      hintStyle: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: Responsive.sp(14, min: 13, max: 15.5),
+                      ),
+                      prefixIcon: const Icon(
+                        CupertinoIcons.search,
+                        color: AppColors.textSecondary,
+                        size: 19,
+                      ),
+                      suffixIcon: searchQuery.isNotEmpty
+                          ? IconButton(
+                              onPressed: onClearSearch,
+                              icon: const Icon(
+                                CupertinoIcons.xmark_circle_fill,
+                                size: 18,
+                                color: AppColors.textMuted,
+                              ),
+                            )
+                          : null,
+                      border: InputBorder.none,
+                      contentPadding: EdgeInsets.symmetric(
+                        vertical: (controlSize - 22) / 2,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              TactileScale(
+                onTap: onOpenFilterSheet,
+                pressedScale: 0.92,
+                child: Container(
+                  width: controlSize,
+                  height: controlSize,
+                  decoration: BoxDecoration(
+                    color: hasFilter
+                        ? AppColors.primary
+                        : const Color(0xFFE8EAFF),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(
+                    Icons.filter_list_rounded,
+                    color: hasFilter ? Colors.white : const Color(0xFF4F46E5),
+                    size: 20,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topLeft,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 180),
+              switchInCurve: const Cubic(0.23, 1, 0.32, 1),
+              switchOutCurve: const Cubic(0.23, 1, 0.32, 1),
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: ScaleTransition(
+                  scale: Tween<double>(
+                    begin: 0.95,
+                    end: 1.0,
+                  ).animate(animation),
+                  child: child,
+                ),
+              ),
+              child: hasFilter
+                  ? Padding(
+                      key: ValueKey(statusFilter),
+                      padding: const EdgeInsets.only(top: 10),
+                      child: TactileScale(
+                        onTap: onClearFilter,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.primarySoft,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: AppColors.primaryBorder.withValues(
+                                alpha: 0.6,
+                              ),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Status: $statusFilter',
+                                style: TextStyle(
+                                  fontSize: Responsive.sp(12, min: 11, max: 13),
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.primaryDark,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              const Icon(
+                                CupertinoIcons.xmark,
+                                size: 12,
+                                color: AppColors.primaryDark,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink(key: ValueKey('empty_filter')),
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _PressableLeadCard extends StatefulWidget {
+class _PressableLeadCard extends StatelessWidget {
   const _PressableLeadCard({required this.item, required this.onTap});
 
   final LeadItem item;
   final VoidCallback onTap;
-
-  @override
-  State<_PressableLeadCard> createState() => _PressableLeadCardState();
-}
-
-class _PressableLeadCardState extends State<_PressableLeadCard> {
-  bool _pressed = false;
 
   Color _priorityColor(String priority) {
     switch (priority.toLowerCase()) {
       case 'high':
         return const Color(0xFFEF4444);
       case 'medium':
-        return const Color(0xFFF59E0B);
+        return const Color(0xFFD97706);
       case 'low':
         return const Color(0xFF10B981);
       default:
-        return AppColors.textSecondary;
+        return AppColors.primary;
     }
   }
 
@@ -401,156 +518,143 @@ class _PressableLeadCardState extends State<_PressableLeadCard> {
 
   @override
   Widget build(BuildContext context) {
-    final item = widget.item;
     final statusColor = item.statusColor;
     final priorityText = item.priority.isNotEmpty ? item.priority : 'Normal';
     final priorityColor = _priorityColor(priorityText);
-    final hPad = Responsive.w(0.04, min: 14, max: 18);
-    final vPad = Responsive.h(0.016, min: 12, max: 16);
-    final avatarSize = Responsive.w(0.118, min: 42, max: 50);
+    final subtitle = item.enquiryFor.isNotEmpty
+        ? item.enquiryFor
+        : item.fullPhone;
 
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) {
-        setState(() => _pressed = false);
-        widget.onTap();
-      },
-      onTapCancel: () => setState(() => _pressed = false),
-      child: AnimatedScale(
-        scale: _pressed ? 0.975 : 1.0,
-        duration: Duration(milliseconds: _pressed ? 90 : 220),
-        curve: _pressed ? Curves.easeOut : Curves.easeOutBack,
-        child: Container(
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: statusColor.withValues(alpha: 0.16),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: statusColor.withValues(alpha: 0.06),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.03),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
+    final avatarSize = Responsive.r(42, min: 36, max: 48);
+    final chevronSize = Responsive.r(30, min: 26, max: 34);
+
+    return TactileScale(
+      onTap: onTap,
+      pressedScale: 0.975,
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: Responsive.r(14, min: 11, max: 18),
+          vertical: Responsive.r(12, min: 10, max: 15),
+        ),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(
+            Responsive.r(18, min: 14, max: 22),
           ),
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
-            child: Row(
-              children: [
-                Container(
-                  width: avatarSize,
-                  height: avatarSize,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        statusColor.withValues(alpha: 0.18),
-                        statusColor.withValues(alpha: 0.08),
-                      ],
-                    ),
-                    borderRadius: BorderRadius.circular(15),
-                    border: Border.all(
-                      color: statusColor.withValues(alpha: 0.25),
-                    ),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    _initials(item.leadName),
-                    style: TextStyle(
-                      fontSize: Responsive.sp(15, min: 13.5, max: 17),
-                      fontWeight: FontWeight.w700,
-                      color: statusColor,
-                      letterSpacing: 0.2,
-                    ),
-                  ),
+          border: Border.all(color: const Color(0xFFE6E8FA)),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF6366F1).withValues(alpha: 0.045),
+              blurRadius: 14,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Container(
+              width: avatarSize,
+              height: avatarSize,
+              decoration: BoxDecoration(
+                color: statusColor.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(
+                  Responsive.r(13, min: 10, max: 16),
                 ),
-                SizedBox(width: Responsive.w(0.034, min: 12, max: 16)),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                _initials(item.leadName),
+                style: TextStyle(
+                  fontSize: Responsive.sp(14.5, min: 13, max: 16.5),
+                  fontWeight: FontWeight.w700,
+                  color: statusColor,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
                     children: [
-                      Text(
-                        item.leadName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: Responsive.sp(16, min: 14.5, max: 17.5),
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.3,
+                      Expanded(
+                        child: Text(
+                          item.leadName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: Responsive.sp(15.5, min: 14.5, max: 17),
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.3,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _ColorPill(label: priorityText, color: priorityColor),
+                      const SizedBox(width: 5),
+                      _ColorPill(label: item.statusName, color: statusColor),
+                      if (item.dateAdded.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        Text(
+                          item.dateAdded,
+                          style: TextStyle(
+                            fontSize: Responsive.sp(11.5, min: 10.5, max: 12.5),
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textMuted,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      if (subtitle.isNotEmpty)
+                        Expanded(
+                          child: Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: Responsive.sp(
+                                12.5,
+                                min: 11.5,
+                                max: 13.5,
+                              ),
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        )
+                      else
+                        const Spacer(),
+                      const SizedBox(width: 8),
+                      Container(
+                        width: chevronSize,
+                        height: chevronSize,
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceMuted,
+                          borderRadius: BorderRadius.circular(
+                            Responsive.r(10, min: 8, max: 12),
+                          ),
+                        ),
+                        child: Icon(
+                          CupertinoIcons.chevron_right,
+                          size: Responsive.r(14, min: 12, max: 16),
                           color: AppColors.textPrimary,
                         ),
                       ),
-                      const SizedBox(height: 3),
-                      Text(
-                        item.enquiryFor.isNotEmpty
-                            ? item.enquiryFor
-                            : item.fullPhone,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: Responsive.sp(13, min: 11.5, max: 14),
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        children: [
-                          _ColorPill(
-                            label: priorityText,
-                            color: priorityColor,
-                            icon: CupertinoIcons.flag_fill,
-                          ),
-                          _ColorPill(
-                            label: item.statusName,
-                            color: statusColor,
-                          ),
-                        ],
-                      ),
                     ],
                   ),
-                ),
-                const SizedBox(width: 10),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      item.dateAdded,
-                      style: TextStyle(
-                        fontSize: Responsive.sp(11.5, min: 10.5, max: 12.5),
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Container(
-                      width: Responsive.w(0.076, min: 28, max: 32),
-                      height: Responsive.w(0.076, min: 28, max: 32),
-                      decoration: BoxDecoration(
-                        color: AppColors.primarySoft,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        CupertinoIcons.chevron_right,
-                        size: Responsive.w(0.038, min: 14, max: 16),
-                        color: AppColors.primary,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -558,43 +662,26 @@ class _PressableLeadCardState extends State<_PressableLeadCard> {
 }
 
 class _ColorPill extends StatelessWidget {
-  const _ColorPill({required this.label, required this.color, this.icon});
+  const _ColorPill({required this.label, required this.color});
 
   final String label;
   final Color color;
-  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 10, color: color),
-            const SizedBox(width: 4),
-          ] else ...[
-            Container(
-              width: 6,
-              height: 6,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-            ),
-            const SizedBox(width: 5),
-          ],
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: Responsive.sp(11.5, min: 10.5, max: 12.5),
-              fontWeight: FontWeight.w600,
-              color: color,
-            ),
-          ),
-        ],
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: Responsive.sp(11.5, min: 10.5, max: 12.5),
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
       ),
     );
   }
@@ -605,32 +692,43 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 60,
-          height: 60,
-          decoration: const BoxDecoration(
-            color: AppColors.primarySoft,
-            shape: BoxShape.circle,
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) {
+        return Opacity(
+          opacity: value,
+          child: Transform.scale(scale: 0.94 + (0.06 * value), child: child),
+        );
+      },
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 60,
+            height: 60,
+            decoration: const BoxDecoration(
+              color: AppColors.primarySoft,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              CupertinoIcons.tray,
+              size: 28,
+              color: AppColors.primary,
+            ),
           ),
-          child: const Icon(
-            CupertinoIcons.tray,
-            size: 28,
-            color: AppColors.primary,
+          const SizedBox(height: 12),
+          Text(
+            'No leads found',
+            style: TextStyle(
+              fontSize: Responsive.sp(15.5, min: 14, max: 17),
+              color: AppColors.textSecondary,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          'No leads found',
-          style: TextStyle(
-            fontSize: Responsive.sp(15.5, min: 14, max: 17),
-            color: AppColors.textSecondary,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -679,6 +777,90 @@ class _ErrorState extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _LeadListSkeleton extends StatelessWidget {
+  const _LeadListSkeleton({required this.hPad});
+
+  final double hPad;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView.separated(
+      physics: const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(
+        hPad,
+        8,
+        hPad,
+        Responsive.h(0.13, min: 96, max: 124),
+      ),
+      itemCount: 6,
+      separatorBuilder: (_, _) => const SizedBox(height: 12),
+      itemBuilder: (_, _) => const _LeadCardSkeleton(),
+    );
+  }
+}
+
+class _LeadCardSkeleton extends StatelessWidget {
+  const _LeadCardSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE6E8FA)),
+      ),
+      child: const Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          SkeletonBox(width: 42, height: 42, borderRadius: 13),
+          SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: SkeletonBox(
+                        width: double.infinity,
+                        height: 15,
+                        borderRadius: 6,
+                      ),
+                    ),
+                    SizedBox(width: 8),
+                    SkeletonBox(width: 52, height: 22, borderRadius: 10),
+                    SizedBox(width: 5),
+                    SkeletonBox(width: 54, height: 22, borderRadius: 10),
+                    SizedBox(width: 8),
+                    SkeletonBox(width: 54, height: 11, borderRadius: 5),
+                  ],
+                ),
+                SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: SkeletonBox(
+                        width: double.infinity,
+                        height: 12,
+                        borderRadius: 6,
+                      ),
+                    ),
+                    SizedBox(width: 8),
+                    SkeletonBox(width: 30, height: 30, borderRadius: 10),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

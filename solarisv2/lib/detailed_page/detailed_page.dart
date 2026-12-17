@@ -1,12 +1,15 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../Home/home_model.dart';
 import '../theme/app_theme.dart';
 import '../theme/responsive.dart';
 import '../widgets/pulsing_loader.dart';
+import '../widgets/tactile_scale.dart';
 import 'detailed_page_viewmodel.dart';
 
-/// Lead detail and follow-up page opened when tapping a lead card on Home.
+/// Lead / customer detail and follow-up page opened from Home.
 class DetailedPage extends StatefulWidget {
   const DetailedPage({super.key, required this.lead});
 
@@ -19,6 +22,8 @@ class DetailedPage extends StatefulWidget {
 class _DetailedPageState extends State<DetailedPage> {
   late final DetailedPageViewModel _viewModel;
   final TextEditingController _remarkController = TextEditingController();
+  final FocusNode _remarkFocusNode = FocusNode();
+  bool _infoExpanded = true;
 
   @override
   void initState() {
@@ -30,6 +35,7 @@ class _DetailedPageState extends State<DetailedPage> {
   void dispose() {
     _viewModel.dispose();
     _remarkController.dispose();
+    _remarkFocusNode.dispose();
     super.dispose();
   }
 
@@ -70,32 +76,7 @@ class _DetailedPageState extends State<DetailedPage> {
     );
     if (pickedDate == null || !mounted) return;
 
-    final pickedTime = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(initial),
-      builder: (context, child) => Theme(
-        data: Theme.of(context).copyWith(
-          colorScheme: const ColorScheme.light(
-            primary: AppColors.primary,
-            onPrimary: Colors.white,
-            surface: AppColors.surface,
-            onSurface: AppColors.textPrimary,
-          ),
-        ),
-        child: child!,
-      ),
-    );
-    if (pickedTime == null || !mounted) return;
-
-    _viewModel.setFollowUpDateTime(
-      DateTime(
-        pickedDate.year,
-        pickedDate.month,
-        pickedDate.day,
-        pickedTime.hour,
-        pickedTime.minute,
-      ),
-    );
+    _viewModel.setFollowUpDateTime(pickedDate);
   }
 
   Future<void> _showOptionSheet({
@@ -149,7 +130,7 @@ class _DetailedPageState extends State<DetailedPage> {
                     ),
                     trailing: selected
                         ? const Icon(
-                            Icons.check_rounded,
+                            CupertinoIcons.checkmark_alt,
                             color: AppColors.primary,
                           )
                         : null,
@@ -181,94 +162,82 @@ class _DetailedPageState extends State<DetailedPage> {
   }
 
   String _formatFollowUpDate(DateTime? dt) {
-    if (dt == null) return 'Select date & time';
-    final hour12 = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
-    final minute = dt.minute.toString().padLeft(2, '0');
-    final period = dt.hour >= 12 ? 'PM' : 'AM';
-    return '${dt.day}/${dt.month}/${dt.year} • $hour12:$minute $period';
+    if (dt == null) return 'Select date';
+    return '${dt.day}/${dt.month}/${dt.year}';
   }
 
   @override
   Widget build(BuildContext context) {
-    final hPad = Responsive.w(0.045, min: 14, max: 22);
-    final sectionGap = Responsive.h(0.016, min: 10, max: 16);
+    final hPad = Responsive.w(0.042, min: 14, max: 20);
+    final sectionGap = Responsive.h(0.016, min: 12, max: 16);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: ListenableBuilder(
-          listenable: _viewModel,
-          builder: (context, _) {
-            return Column(
-              children: [
-                _buildHeader(hPad),
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 20),
-                    child: Column(
-                      children: [
-                        _buildLeadInfoCard(),
-                        SizedBox(height: sectionGap),
-                        _buildFollowUpDateCard(),
-                        SizedBox(height: sectionGap),
-                        _buildRemarkCard(),
-                      ],
+      backgroundColor: const Color(0xFFF3F4FF),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFFEEF0FF), Color(0xFFF7F8FF), Color(0xFFF4F5FF)],
+          ),
+        ),
+        child: SafeArea(
+          child: ListenableBuilder(
+            listenable: _viewModel,
+            builder: (context, _) {
+              return Column(
+                children: [
+                  _buildTopBar(hPad),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      physics: const BouncingScrollPhysics(
+                        parent: AlwaysScrollableScrollPhysics(),
+                      ),
+                      padding: EdgeInsets.fromLTRB(hPad, 6, hPad, 20),
+                      child: Column(
+                        children: [
+                          _buildHeroCard(),
+                          SizedBox(height: sectionGap),
+                          _buildLeadInformationCard(),
+                          SizedBox(height: sectionGap),
+                          _buildFollowUpCard(),
+                          SizedBox(height: sectionGap),
+                          _buildRemarkCard(),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                _buildSaveBar(hPad),
-              ],
-            );
-          },
+                  _buildSaveBar(hPad),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildHeader(double hPad) {
-    final leadCode = _viewModel.lead.leadCode.isNotEmpty
-        ? _viewModel.lead.leadCode
-        : 'Lead #${_viewModel.lead.id}';
-
+  Widget _buildTopBar(double hPad) {
     return Padding(
-      padding: EdgeInsets.fromLTRB(hPad, 10, hPad, 8),
+      padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 6),
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           _CircleIconButton(
-            icon: Icons.chevron_left_rounded,
+            icon: CupertinoIcons.back,
             onTap: () => Navigator.of(context).pop(),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Add follow-up',
-                  style: TextStyle(
-                    fontSize: Responsive.sp(18, min: 16, max: 21),
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
-                    letterSpacing: -0.2,
-                  ),
-                ),
-                const SizedBox(height: 1),
-                Text(
-                  leadCode,
-                  style: TextStyle(
-                    fontSize: Responsive.sp(12.5, min: 11, max: 14),
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
           ),
           _CircleIconButton(
             icon: Icons.more_vert_rounded,
             onTap: () => _showOptionSheet(
               title: 'Quick Actions',
-              options: const ['Change Status', 'Change Priority', 'Assign User'],
+              options: const [
+                'Change Status',
+                'Change Priority',
+                'Assign User',
+              ],
               current: '',
               onSelected: (action) {
                 if (action == 'Change Status') {
@@ -301,178 +270,470 @@ class _DetailedPageState extends State<DetailedPage> {
     );
   }
 
-  Widget _buildLeadInfoCard() {
+  Widget _buildHeroCard() {
+    final name = _viewModel.lead.leadName.isNotEmpty
+        ? _viewModel.lead.leadName
+        : 'Unnamed Lead';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(14, 18, 14, 16),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFF9F8FF), Color(0xFFFFFFFF)],
+        ),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: const Color(0xFFE6E8FA)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF6366F1).withValues(alpha: 0.06),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: Responsive.sp(20, min: 18, max: 23),
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.4,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              TactileScale(
+                onTap: () => _showOptionSheet(
+                  title: 'Select Status',
+                  options: DetailedPageViewModel.statusOptions,
+                  current: _viewModel.status,
+                  onSelected: _viewModel.setStatus,
+                ),
+                enableHaptic: true,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primarySoft,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: AppColors.primaryBorder.withValues(alpha: 0.75),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: _viewModel.statusColor,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        _viewModel.status,
+                        style: TextStyle(
+                          fontSize: Responsive.sp(12.5, min: 11.5, max: 14),
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primaryDark,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      const Icon(
+                        CupertinoIcons.chevron_down,
+                        size: 13,
+                        color: AppColors.primaryDark,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              _QuickActionTile(
+                icon: CupertinoIcons.phone,
+                label: 'Call',
+                color: const Color(0xFF0D9488),
+                onTap: _copyPhone,
+              ),
+              const SizedBox(width: 8),
+              _QuickActionTile(
+                icon: CupertinoIcons.pencil,
+                label: 'Edit',
+                color: const Color(0xFF6366F1),
+                onTap: () => _showOptionSheet(
+                  title: 'Select Priority',
+                  options: DetailedPageViewModel.priorityOptions,
+                  current: _viewModel.priority,
+                  onSelected: _viewModel.setPriority,
+                ),
+              ),
+              const SizedBox(width: 8),
+              _QuickActionTile(
+                icon: CupertinoIcons.calendar,
+                label: 'Follow-up',
+                color: const Color(0xFFD97706),
+                onTap: () {
+                  if (!_viewModel.followUpEnabled) {
+                    _viewModel.setFollowUpEnabled(true);
+                  }
+                  _pickFollowUpDateTime();
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLeadInformationCard() {
     final lead = _viewModel.lead;
     final phone = lead.fullPhone.trim().isNotEmpty ? lead.fullPhone : '—';
     final enquiry = lead.enquiryFor.trim().isNotEmpty ? lead.enquiryFor : '—';
 
-    return _SectionSurface(
-      child: Column(
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.65)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+    child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _DetailInfoRow(
-            icon: Icons.person_rounded,
-            label: 'Lead Name',
-            value: lead.leadName.isNotEmpty ? lead.leadName : 'Unnamed Lead',
-          ),
-          const _CardDivider(),
-          _DetailInfoRow(
-            icon: Icons.phone_rounded,
-            label: 'Phone No',
-            value: phone,
-            trailing: Material(
-              color: AppColors.primarySoft,
-              shape: const CircleBorder(),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: _copyPhone,
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Icon(
-                    Icons.call_rounded,
-                    size: Responsive.w(0.048, min: 18, max: 22),
-                    color: AppColors.primary,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const _CardDivider(),
-          _DetailInfoRow(
-            icon: Icons.article_outlined,
-            label: 'Enquiry For',
-            value: enquiry,
-          ),
-          const _CardDivider(),
-          IntrinsicHeight(
+          InkWell(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              setState(() => _infoExpanded = !_infoExpanded);
+            },
+            borderRadius: BorderRadius.circular(10),
             child: Row(
               children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF6366F1).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: const Icon(
+                    CupertinoIcons.person,
+                    size: 16,
+                    color: Color(0xFF4F46E5),
+                  ),
+                ),
+                const SizedBox(width: 10),
                 Expanded(
-                  child: InkWell(
-                    onTap: () => _showOptionSheet(
-                      title: 'Select Status',
-                      options: DetailedPageViewModel.statusOptions,
-                      current: _viewModel.status,
-                      onSelected: _viewModel.setStatus,
+                  child: Text(
+                    'Lead information',
+                    style: TextStyle(
+                      fontSize: Responsive.sp(15.5, min: 14.5, max: 17.5),
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.25,
+                      color: AppColors.textPrimary,
                     ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
+                  ),
+                ),
+                Text(
+                  _infoExpanded ? 'Hide' : 'Show',
+                  style: TextStyle(
+                    fontSize: Responsive.sp(12.5, min: 11.5, max: 14),
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          AnimatedCrossFade(
+            firstChild: Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _StackedInfoBox(
+                    label: 'Lead name',
+                    value: lead.leadName.isNotEmpty
+                        ? lead.leadName
+                        : 'Unnamed Lead',
+                  ),
+                  const SizedBox(height: 10),
+                  _StackedInfoBox(
+                    label: 'Phone no',
+                    value: phone,
+                    trailing: TactileScale(
+                      onTap: _copyPhone,
+                      enableHaptic: true,
+                      child: Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: const Color(
+                            0xFF0D9488,
+                          ).withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          CupertinoIcons.phone,
+                          size: 17,
+                          color: Color(0xFF0D9488),
+                        ),
                       ),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  _StackedInfoBox(label: 'Enquiry for', value: enquiry),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TactileScale(
+                          onTap: () => _showOptionSheet(
+                            title: 'Select Priority',
+                            options: DetailedPageViewModel.priorityOptions,
+                            current: _viewModel.priority,
+                            onSelected: _viewModel.setPriority,
                           ),
-                          decoration: BoxDecoration(
-                            color: _viewModel.statusColor.withValues(
-                              alpha: 0.12,
+                          enableHaptic: true,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
                             ),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 8,
-                                height: 8,
-                                decoration: BoxDecoration(
-                                  color: _viewModel.statusColor,
-                                  shape: BoxShape.circle,
-                                ),
+                            decoration: BoxDecoration(
+                              color: _viewModel.priorityColor.withValues(
+                                alpha: 0.12,
                               ),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  _viewModel.status,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Priority',
+                                  style: TextStyle(
+                                    fontSize: Responsive.sp(
+                                      11.5,
+                                      min: 10.5,
+                                      max: 13,
+                                    ),
+                                    color: AppColors.textSecondary,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  _viewModel.priority,
+                                  style: TextStyle(
+                                    fontSize: Responsive.sp(
+                                      14,
+                                      min: 13,
+                                      max: 15.5,
+                                    ),
+                                    fontWeight: FontWeight.w700,
+                                    color: const Color(0xFF92400E),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TactileScale(
+                          onTap: () => _showOptionSheet(
+                            title: 'Assign To',
+                            options: DetailedPageViewModel.assignedToOptions,
+                            current: _viewModel.assignedTo,
+                            onSelected: _viewModel.setAssignedTo,
+                          ),
+                          enableHaptic: true,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceMuted.withValues(
+                                alpha: 0.65,
+                              ),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: AppColors.border.withValues(alpha: 0.6),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Assigned to',
+                                  style: TextStyle(
+                                    fontSize: Responsive.sp(
+                                      11.5,
+                                      min: 10.5,
+                                      max: 13,
+                                    ),
+                                    color: AppColors.textSecondary,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  _viewModel.assignedTo,
+                                  maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: Responsive.sp(
-                                      13,
-                                      min: 11.5,
-                                      max: 14.5,
+                                      14,
+                                      min: 13,
+                                      max: 15.5,
                                     ),
-                                    fontWeight: FontWeight.w600,
-                                    color: _viewModel.statusColor,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textPrimary,
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                ),
-                const VerticalDivider(width: 1, color: AppColors.border),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Follow Up',
-                          style: TextStyle(
-                            fontSize: Responsive.sp(13, min: 12, max: 14.5),
-                            fontWeight: FontWeight.w500,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                        Switch(
-                          value: _viewModel.followUpEnabled,
-                          onChanged: _viewModel.setFollowUpEnabled,
-                          activeThumbColor: Colors.white,
-                          activeTrackColor: AppColors.primary,
-                          inactiveThumbColor: Colors.white,
-                          inactiveTrackColor: AppColors.border,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
+            secondChild: const SizedBox.shrink(),
+            crossFadeState: _infoExpanded
+                ? CrossFadeState.showFirst
+                : CrossFadeState.showSecond,
+            duration: const Duration(milliseconds: 220),
+            sizeCurve: Curves.easeOutCubic,
           ),
-          const _CardDivider(),
-          IntrinsicHeight(
-            child: Row(
-              children: [
-                Expanded(
-                  child: _SplitMetaCell(
-                    icon: Icons.flag_rounded,
-                    iconColor: _viewModel.priorityColor,
-                    label: 'Priority',
-                    value: _viewModel.priority,
-                    onTap: () => _showOptionSheet(
-                      title: 'Select Priority',
-                      options: DetailedPageViewModel.priorityOptions,
-                      current: _viewModel.priority,
-                      onSelected: _viewModel.setPriority,
-                    ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFollowUpCard() {
+    final enabled = _viewModel.followUpEnabled;
+    final dateText = enabled
+        ? _formatFollowUpDate(_viewModel.followUpDateTime)
+        : 'Follow-up disabled';
+    const amber = Color(0xFFD97706);
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF8F1),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFFDE6D2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: amber.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: const Icon(
+                  CupertinoIcons.calendar,
+                  size: 16,
+                  color: amber,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Follow up',
+                  style: TextStyle(
+                    fontSize: Responsive.sp(15.5, min: 14.5, max: 17.5),
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.25,
+                    color: AppColors.textPrimary,
                   ),
                 ),
-                const VerticalDivider(width: 1, color: AppColors.border),
-                Expanded(
-                  child: _SplitMetaCell(
-                    icon: Icons.people_outline_rounded,
-                    iconColor: AppColors.textSecondary,
-                    label: 'Assigned To',
-                    value: _viewModel.assignedTo,
-                    onTap: () => _showOptionSheet(
-                      title: 'Assign To',
-                      options: DetailedPageViewModel.assignedToOptions,
-                      current: _viewModel.assignedTo,
-                      onSelected: _viewModel.setAssignedTo,
+              ),
+              CupertinoSwitch(
+                value: enabled,
+                activeTrackColor: AppColors.primary,
+                onChanged: (value) {
+                  HapticFeedback.selectionClick();
+                  _viewModel.setFollowUpEnabled(value);
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TactileScale(
+            onTap: enabled ? _pickFollowUpDateTime : null,
+            enableHaptic: true,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: AppColors.border.withValues(alpha: 0.6),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Follow up date',
+                    style: TextStyle(
+                      fontSize: Responsive.sp(11.5, min: 10.5, max: 13),
+                      color: AppColors.textSecondary,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 3),
+                  Text(
+                    dateText,
+                    style: TextStyle(
+                      fontSize: Responsive.sp(14, min: 13, max: 15.5),
+                      fontWeight: FontWeight.w600,
+                      color: enabled
+                          ? AppColors.textPrimary
+                          : AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -480,117 +741,82 @@ class _DetailedPageState extends State<DetailedPage> {
     );
   }
 
-  Widget _buildFollowUpDateCard() {
-    final enabled = _viewModel.followUpEnabled;
-    final dateText = enabled
-        ? _formatFollowUpDate(_viewModel.followUpDateTime)
-        : 'Follow-up disabled';
+  Widget _buildRemarkCard() {
+    const mint = Color(0xFF0D9488);
 
-    return _SectionSurface(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: enabled ? _pickFollowUpDateTime : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF2FBF8),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFD1F2E8)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              Icon(
-                Icons.calendar_today_outlined,
-                size: Responsive.w(0.05, min: 18, max: 22),
-                color: enabled ? AppColors.textSecondary : AppColors.textMuted,
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Follow Up Date',
-                      style: TextStyle(
-                        fontSize: Responsive.sp(12, min: 11, max: 13.5),
-                        color: AppColors.textSecondary,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      dateText,
-                      style: TextStyle(
-                        fontSize: Responsive.sp(14.5, min: 13, max: 16),
-                        fontWeight: FontWeight.w700,
-                        color: enabled
-                            ? AppColors.textPrimary
-                            : AppColors.textMuted,
-                      ),
-                    ),
-                  ],
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: mint.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: const Icon(
+                  CupertinoIcons.chat_bubble_text,
+                  size: 16,
+                  color: mint,
                 ),
               ),
-              Icon(
-                Icons.keyboard_arrow_down_rounded,
-                color: enabled ? AppColors.textSecondary : AppColors.textMuted,
-                size: Responsive.w(0.056, min: 20, max: 24),
+              const SizedBox(width: 10),
+              Text(
+                'Remark',
+                style: TextStyle(
+                  fontSize: Responsive.sp(15.5, min: 14.5, max: 17.5),
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.25,
+                  color: AppColors.textPrimary,
+                ),
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildRemarkCard() {
-    return _SectionSurface(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.chat_bubble_outline_rounded,
-                  size: Responsive.w(0.048, min: 18, max: 22),
-                  color: AppColors.textSecondary,
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  'Remark',
-                  style: TextStyle(
-                    fontSize: Responsive.sp(13, min: 12, max: 14.5),
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
+          const SizedBox(height: 12),
+          TextField(
+            controller: _remarkController,
+            focusNode: _remarkFocusNode,
+            minLines: 4,
+            maxLines: 6,
+            textInputAction: TextInputAction.newline,
+            style: TextStyle(
+              fontSize: Responsive.sp(14, min: 13, max: 15.5),
+              color: AppColors.textPrimary,
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _remarkController,
-              minLines: 4,
-              maxLines: 6,
-              textInputAction: TextInputAction.newline,
-              style: TextStyle(
-                fontSize: Responsive.sp(14, min: 13, max: 15.5),
-                color: AppColors.textPrimary,
+            decoration: InputDecoration(
+              hintText: 'Add your remark here...',
+              hintStyle: TextStyle(
+                fontSize: Responsive.sp(13.5, min: 12, max: 15),
+                color: AppColors.textMuted,
               ),
-              decoration: InputDecoration(
-                hintText: 'Add your remark here...',
-                hintStyle: TextStyle(
-                  fontSize: Responsive.sp(13.5, min: 12, max: 15),
-                  fontStyle: FontStyle.italic,
-                  color: AppColors.textMuted,
+              filled: true,
+              fillColor: AppColors.surface,
+              contentPadding: const EdgeInsets.all(14),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(
+                  color: AppColors.border.withValues(alpha: 0.6),
                 ),
-                filled: true,
-                fillColor: AppColors.surfaceMuted,
-                contentPadding: const EdgeInsets.all(14),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide.none,
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(
+                  color: AppColors.border.withValues(alpha: 0.6),
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -598,20 +824,34 @@ class _DetailedPageState extends State<DetailedPage> {
   Widget _buildSaveBar(double hPad) {
     return Padding(
       padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 16),
-      child: SizedBox(
-        width: double.infinity,
-        height: Responsive.h(0.062, min: 48, max: 56),
-        child: FilledButton.icon(
-          onPressed: _viewModel.isSaving ? null : _save,
-          style: FilledButton.styleFrom(
-            backgroundColor: AppColors.primary,
-            shape: const StadiumBorder(),
-            elevation: 0,
+      child: TactileScale(
+        onTap: _viewModel.isSaving ? null : _save,
+        enableHaptic: true,
+        child: Container(
+          width: double.infinity,
+          height: Responsive.h(0.062, min: 48, max: 56),
+          decoration: BoxDecoration(
+            gradient: _viewModel.isSaving
+                ? null
+                : const LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [Color(0xFF3B82F6), Color(0xFF4F46E5)],
+                  ),
+            color: _viewModel.isSaving
+                ? AppColors.primary.withValues(alpha: 0.7)
+                : null,
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF4F46E5).withValues(alpha: 0.28),
+                blurRadius: 14,
+                offset: const Offset(0, 6),
+              ),
+            ],
           ),
-          icon: _viewModel.isSaving
-              ? const SizedBox.shrink()
-              : const Icon(Icons.save_outlined, color: Colors.white, size: 20),
-          label: _viewModel.isSaving
+          alignment: Alignment.center,
+          child: _viewModel.isSaving
               ? const PulsingLoader(dotSize: 7, spacing: 5)
               : Text(
                   'Save',
@@ -636,94 +876,111 @@ class _CircleIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = Responsive.w(0.105, min: 38, max: 44);
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        shape: BoxShape.circle,
-        border: Border.all(color: AppColors.border.withValues(alpha: 0.7)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+    return TactileScale(
+      onTap: onTap,
+      enableHaptic: true,
+      pressedScale: 0.92,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          shape: BoxShape.circle,
+          border: Border.all(color: AppColors.border.withValues(alpha: 0.7)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.04),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Icon(icon, color: AppColors.textPrimary, size: 20),
       ),
-      child: Material(
-        color: Colors.transparent,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: Icon(icon, color: AppColors.textPrimary, size: 22),
+    );
+  }
+}
+
+class _QuickActionTile extends StatelessWidget {
+  const _QuickActionTile({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: TactileScale(
+        onTap: onTap,
+        enableHaptic: true,
+        pressedScale: 0.94,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.border.withValues(alpha: 0.65)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, size: 17, color: color),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: Responsive.sp(11.5, min: 10.5, max: 12.5),
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _SectionSurface extends StatelessWidget {
-  const _SectionSurface({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border.withValues(alpha: 0.7)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: child,
-    );
-  }
-}
-
-class _CardDivider extends StatelessWidget {
-  const _CardDivider();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Divider(height: 1, thickness: 1, color: AppColors.border);
-  }
-}
-
-class _DetailInfoRow extends StatelessWidget {
-  const _DetailInfoRow({
-    required this.icon,
+class _StackedInfoBox extends StatelessWidget {
+  const _StackedInfoBox({
     required this.label,
     required this.value,
     this.trailing,
   });
 
-  final IconData icon;
   final String label;
   final String value;
   final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceMuted.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.55)),
+      ),
       child: Row(
         children: [
-          Icon(
-            icon,
-            size: Responsive.w(0.05, min: 18, max: 22),
-            color: AppColors.textSecondary,
-          ),
-          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -731,7 +988,7 @@ class _DetailInfoRow extends StatelessWidget {
                 Text(
                   label,
                   style: TextStyle(
-                    fontSize: Responsive.sp(12, min: 11, max: 13.5),
+                    fontSize: Responsive.sp(11.5, min: 10.5, max: 13),
                     color: AppColors.textSecondary,
                     fontWeight: FontWeight.w500,
                   ),
@@ -748,73 +1005,8 @@ class _DetailInfoRow extends StatelessWidget {
               ],
             ),
           ),
-          if (trailing != null) ...[
-            const SizedBox(width: 10),
-            trailing!,
-          ],
+          if (trailing != null) ...[const SizedBox(width: 10), trailing!],
         ],
-      ),
-    );
-  }
-}
-
-class _SplitMetaCell extends StatelessWidget {
-  const _SplitMetaCell({
-    required this.icon,
-    required this.iconColor,
-    required this.label,
-    required this.value,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final Color iconColor;
-  final String label;
-  final String value;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
-          children: [
-            Icon(
-              icon,
-              size: Responsive.w(0.048, min: 18, max: 22),
-              color: iconColor,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: Responsive.sp(11.5, min: 10.5, max: 13),
-                      color: AppColors.textSecondary,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: Responsive.sp(14, min: 12.5, max: 15.5),
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
