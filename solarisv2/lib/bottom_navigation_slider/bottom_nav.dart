@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
@@ -9,7 +11,7 @@ import '../report/report_page.dart';
 import '../settings/settings_page.dart';
 import '../theme/app_theme.dart';
 import '../theme/responsive.dart';
-import 'tactile_scale.dart';
+import '../widgets/tactile_scale.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -84,55 +86,55 @@ class _AppShellState extends State<AppShell> {
             ),
           ),
           Positioned(
+            right: Responsive.w(0.04, min: 12, max: 22),
+            bottom:
+                Responsive.h(0.016, min: 10, max: 18) +
+                Responsive.r(74, min: 68, max: 84),
+            child: SafeArea(
+              top: false,
+              child: TactileScale(
+                onTap: _openNewBooking,
+                enableHaptic: true,
+                pressedScale: 0.92,
+                child: Container(
+                  width: Responsive.r(56, min: 48, max: 62),
+                  height: Responsive.r(56, min: 48, max: 62),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF3B82F6), Color(0xFF4F46E5)],
+                    ),
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF4F46E5).withValues(alpha: 0.32),
+                        blurRadius: 16,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Icon(
+                    Icons.add_rounded,
+                    color: Colors.white,
+                    size: Responsive.r(28, min: 24, max: 32),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
             left: Responsive.w(0.04, min: 12, max: 22),
             right: Responsive.w(0.04, min: 12, max: 22),
             bottom: Responsive.h(0.016, min: 10, max: 18),
             child: SafeArea(
               top: false,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: ValueListenableBuilder<int>(
-                      valueListenable: _selectedIndex,
-                      builder: (context, index, _) => _FloatingBottomNav(
-                        selectedIndex: index,
-                        onTap: _onTabSelected,
-                      ),
-                    ),
-                  ),
-                  SizedBox(width: Responsive.r(12, min: 8, max: 16)),
-                  TactileScale(
-                    onTap: _openNewBooking,
-                    enableHaptic: true,
-                    pressedScale: 0.92,
-                    child: Container(
-                      width: Responsive.r(58, min: 50, max: 64),
-                      height: Responsive.r(58, min: 50, max: 64),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [Color(0xFF3B82F6), Color(0xFF4F46E5)],
-                        ),
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(
-                              0xFF4F46E5,
-                            ).withValues(alpha: 0.32),
-                            blurRadius: 16,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: Icon(
-                        Icons.add_rounded,
-                        color: Colors.white,
-                        size: Responsive.r(28, min: 24, max: 32),
-                      ),
-                    ),
-                  ),
-                ],
+              child: ValueListenableBuilder<int>(
+                valueListenable: _selectedIndex,
+                builder: (context, index, _) => _FloatingBottomNav(
+                  selectedIndex: index,
+                  onTap: _onTabSelected,
+                ),
               ),
             ),
           ),
@@ -353,15 +355,40 @@ class _FloatingBottomNavState extends State<_FloatingBottomNav>
                               child: SizedBox(width: visualWidth, child: child),
                             );
                           },
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: AppColors.primaryLight.withValues(
-                                alpha: 0.72,
-                              ),
-                              borderRadius: BorderRadius.circular(28),
-                              border: Border.all(
-                                color: AppColors.primaryBorder.withValues(
-                                  alpha: 0.55,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(28),
+                            child: BackdropFilter(
+                              filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      const Color(
+                                        0xFF3B82F6,
+                                      ).withValues(alpha: 0.18),
+                                      const Color(
+                                        0xFF6366F1,
+                                      ).withValues(alpha: 0.12),
+                                    ],
+                                  ),
+                                  borderRadius: BorderRadius.circular(28),
+                                  border: Border.all(
+                                    color: const Color(
+                                      0xFF3B82F6,
+                                    ).withValues(alpha: 0.28),
+                                    width: 1,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: const Color(
+                                        0xFF4F46E5,
+                                      ).withValues(alpha: 0.10),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -414,7 +441,7 @@ class _FloatingBottomNavState extends State<_FloatingBottomNav>
                                                 max: 23,
                                               ),
                                               color: isSelected
-                                                  ? AppColors.primaryDark
+                                                  ? AppColors.primary
                                                   : AppColors.textSecondary,
                                             )
                                           : Icon(
@@ -427,7 +454,7 @@ class _FloatingBottomNavState extends State<_FloatingBottomNav>
                                                 max: 23,
                                               ),
                                               color: isSelected
-                                                  ? AppColors.primaryDark
+                                                  ? AppColors.primary
                                                   : AppColors.textSecondary,
                                             ),
                                     ),
@@ -447,7 +474,7 @@ class _FloatingBottomNavState extends State<_FloatingBottomNav>
                                             ? FontWeight.w700
                                             : FontWeight.w500,
                                         color: isSelected
-                                            ? AppColors.primaryDark
+                                            ? AppColors.primary
                                             : AppColors.textSecondary,
                                       ),
                                       child: Text(item.label),

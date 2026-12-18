@@ -2,16 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppColors {
-  static const Color primary = Color(0xFF2563EB);
-  static const Color primaryDark = Color(0xFF1D4ED8);
-  static const Color primaryLight = Color(0xFFDBEAFE);
-  static const Color primarySoft = Color(0xFFEFF6FF);
-  static const Color primaryBorder = Color(0xFF93C5FD);
+  static const Color primary = Color(0xFF4F46E5);
+  static const Color primaryDark = Color(0xFF3730A3);
+  static const Color primaryLight = Color(0xFFE0E7FF);
+  static const Color primarySoft = Color(0xFFEEF0FF);
+  static const Color primaryBorder = Color(0xFFC7D2FE);
 
-  static const Color background = Color(0xFFF8FAFC);
+  static const Color background = Color(0xFFF3F4FF);
   static const Color surface = Colors.white;
-  static const Color surfaceMuted = Color(0xFFF1F5F9);
-  static const Color border = Color(0xFFE2E8F0);
+  static const Color surfaceMuted = Color(0xFFF3F5FF);
+  static const Color border = Color(0xFFE6E8FA);
 
   static const Color textPrimary = Color(0xFF0F172A);
   static const Color textSecondary = Color(0xFF64748B);

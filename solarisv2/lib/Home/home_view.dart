@@ -4,7 +4,9 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../company_code/company_code_page.dart';
 import '../detailed_page/detailed_page.dart';
+import '../services/token_storage.dart';
 import '../theme/app_theme.dart';
 import '../theme/responsive.dart';
 import '../widgets/skeleton_box.dart';
@@ -140,6 +142,84 @@ class HomePageState extends State<HomePage> {
     refreshLeads();
   }
 
+  Future<void> _logout() async {
+    await TokenStorage.instance.clearToken();
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const CompanyCodePage()),
+      (_) => false,
+    );
+  }
+
+  void _showProfileMenu() {
+    HapticFeedback.selectionClick();
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+            child: Container(
+              color: AppColors.surface.withValues(alpha: 0.94),
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: AppColors.border,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    ListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      leading: Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEF4444).withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.logout_rounded,
+                          color: Color(0xFFDC2626),
+                          size: 20,
+                        ),
+                      ),
+                      title: const Text(
+                        'Log out',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFFDC2626),
+                        ),
+                      ),
+                      onTap: () {
+                        Navigator.pop(sheetContext);
+                        _logout();
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final hPad = Responsive.w(0.042, min: 14, max: 20);
@@ -177,6 +257,7 @@ class HomePageState extends State<HomePage> {
                     HapticFeedback.selectionClick();
                     _viewModel.setStatusFilter('All');
                   },
+                  onAvatarTap: _showProfileMenu,
                 ),
                 Expanded(child: _buildBody(filtered, hPad)),
               ],
@@ -262,6 +343,7 @@ class _LeadsHeader extends StatelessWidget {
     required this.onClearSearch,
     required this.onOpenFilterSheet,
     required this.onClearFilter,
+    required this.onAvatarTap,
   });
 
   final double hPad;
@@ -273,6 +355,7 @@ class _LeadsHeader extends StatelessWidget {
   final VoidCallback onClearSearch;
   final VoidCallback onOpenFilterSheet;
   final VoidCallback onClearFilter;
+  final VoidCallback onAvatarTap;
 
   @override
   Widget build(BuildContext context) {
@@ -320,31 +403,36 @@ class _LeadsHeader extends StatelessWidget {
                   ],
                 ),
               ),
-              Container(
-                width: Responsive.r(42, min: 36, max: 48),
-                height: Responsive.r(42, min: 36, max: 48),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF3B82F6), Color(0xFF6366F1)],
-                  ),
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.primary.withValues(alpha: 0.25),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
+              TactileScale(
+                onTap: onAvatarTap,
+                enableHaptic: true,
+                pressedScale: 0.92,
+                child: Container(
+                  width: Responsive.r(42, min: 36, max: 48),
+                  height: Responsive.r(42, min: 36, max: 48),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF3B82F6), Color(0xFF6366F1)],
                     ),
-                  ],
-                ),
-                alignment: Alignment.center,
-                child: const Text(
-                  'S',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.primary.withValues(alpha: 0.25),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  alignment: Alignment.center,
+                  child: const Text(
+                    'S',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
@@ -496,17 +584,18 @@ class _PressableLeadCard extends StatelessWidget {
   final LeadItem item;
   final VoidCallback onTap;
 
-  Color _priorityColor(String priority) {
-    switch (priority.toLowerCase()) {
-      case 'high':
-        return const Color(0xFFEF4444);
-      case 'medium':
-        return const Color(0xFFD97706);
-      case 'low':
-        return const Color(0xFF10B981);
-      default:
-        return AppColors.primary;
-    }
+  static const List<Color> _avatarPalette = [
+    Color(0xFF4F46E5), // Indigo
+    Color(0xFF0D9488), // Teal
+    Color(0xFFDC2626), // Coral red
+    Color(0xFF0284C7), // Sky blue
+    Color(0xFFD97706), // Amber
+    Color(0xFF7C3AED), // Violet
+  ];
+
+  Color _avatarColor(LeadItem lead) {
+    final seed = lead.id != 0 ? lead.id : lead.leadName.hashCode;
+    return _avatarPalette[seed.abs() % _avatarPalette.length];
   }
 
   String _initials(String name) {
@@ -519,8 +608,7 @@ class _PressableLeadCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final statusColor = item.statusColor;
-    final priorityText = item.priority.isNotEmpty ? item.priority : 'Normal';
-    final priorityColor = _priorityColor(priorityText);
+    final avatarColor = _avatarColor(item);
     final subtitle = item.enquiryFor.isNotEmpty
         ? item.enquiryFor
         : item.fullPhone;
@@ -528,93 +616,115 @@ class _PressableLeadCard extends StatelessWidget {
     final avatarSize = Responsive.r(42, min: 36, max: 48);
     final chevronSize = Responsive.r(30, min: 26, max: 34);
 
+    final cardRadius = BorderRadius.circular(
+      Responsive.r(18, min: 14, max: 22),
+    );
+
     return TactileScale(
       onTap: onTap,
       pressedScale: 0.975,
-      child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: Responsive.r(14, min: 11, max: 18),
-          vertical: Responsive.r(12, min: 10, max: 15),
-        ),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(
-            Responsive.r(18, min: 14, max: 22),
+      child: Material(
+        elevation: 3,
+        shadowColor: const Color(0xFF4F46E5).withValues(alpha: 0.14),
+        color: Colors.transparent,
+        borderRadius: cardRadius,
+        child: Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: Responsive.r(14, min: 11, max: 18),
+            vertical: Responsive.r(12, min: 10, max: 15),
           ),
-          border: Border.all(color: const Color(0xFFE6E8FA)),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF6366F1).withValues(alpha: 0.045),
-              blurRadius: 14,
-              offset: const Offset(0, 5),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color.fromARGB(255, 255, 255, 255),
+                Color.fromARGB(255, 245, 234, 249),
+              ],
             ),
-          ],
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Container(
-              width: avatarSize,
-              height: avatarSize,
-              decoration: BoxDecoration(
-                color: statusColor.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(
-                  Responsive.r(13, min: 10, max: 16),
-                ),
+            borderRadius: cardRadius,
+            border: Border.all(color: const Color(0xFFE6E8FA)),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF4F46E5).withValues(alpha: 0.08),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
               ),
-              alignment: Alignment.center,
-              child: Text(
-                _initials(item.leadName),
-                style: TextStyle(
-                  fontSize: Responsive.sp(14.5, min: 13, max: 16.5),
-                  fontWeight: FontWeight.w700,
-                  color: statusColor,
-                ),
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 6,
+                offset: const Offset(0, 2),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          item.leadName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: Responsive.sp(15.5, min: 14.5, max: 17),
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.3,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      _ColorPill(label: priorityText, color: priorityColor),
-                      const SizedBox(width: 5),
-                      _ColorPill(label: item.statusName, color: statusColor),
-                      if (item.dateAdded.isNotEmpty) ...[
-                        const SizedBox(width: 8),
-                        Text(
-                          item.dateAdded,
-                          style: TextStyle(
-                            fontSize: Responsive.sp(11.5, min: 10.5, max: 12.5),
-                            fontWeight: FontWeight.w500,
-                            color: AppColors.textMuted,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ],
+            ],
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                width: avatarSize,
+                height: avatarSize,
+                decoration: BoxDecoration(
+                  color: avatarColor.withValues(alpha: 0.13),
+                  borderRadius: BorderRadius.circular(
+                    Responsive.r(13, min: 10, max: 16),
                   ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      if (subtitle.isNotEmpty)
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  _initials(item.leadName),
+                  style: TextStyle(
+                    fontSize: Responsive.sp(14.5, min: 13, max: 16.5),
+                    fontWeight: FontWeight.w700,
+                    color: avatarColor,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            item.leadName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: Responsive.sp(15.5, min: 14.5, max: 17),
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.3,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _ColorPill(label: item.statusName, color: statusColor),
+                        if (item.dateAdded.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          Text(
+                            item.dateAdded,
+                            style: TextStyle(
+                              fontSize: Responsive.sp(
+                                11.5,
+                                min: 10.5,
+                                max: 12.5,
+                              ),
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.textMuted,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
                         Expanded(
                           child: Text(
                             subtitle,
@@ -630,31 +740,30 @@ class _PressableLeadCard extends StatelessWidget {
                               color: AppColors.textSecondary,
                             ),
                           ),
-                        )
-                      else
-                        const Spacer(),
-                      const SizedBox(width: 8),
-                      Container(
-                        width: chevronSize,
-                        height: chevronSize,
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceMuted,
-                          borderRadius: BorderRadius.circular(
-                            Responsive.r(10, min: 8, max: 12),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          width: chevronSize,
+                          height: chevronSize,
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceMuted,
+                            borderRadius: BorderRadius.circular(
+                              Responsive.r(10, min: 8, max: 12),
+                            ),
+                          ),
+                          child: Icon(
+                            CupertinoIcons.chevron_right,
+                            size: Responsive.r(14, min: 12, max: 16),
+                            color: AppColors.textPrimary,
                           ),
                         ),
-                        child: Icon(
-                          CupertinoIcons.chevron_right,
-                          size: Responsive.r(14, min: 12, max: 16),
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -836,8 +945,6 @@ class _LeadCardSkeleton extends StatelessWidget {
                       ),
                     ),
                     SizedBox(width: 8),
-                    SkeletonBox(width: 52, height: 22, borderRadius: 10),
-                    SizedBox(width: 5),
                     SkeletonBox(width: 54, height: 22, borderRadius: 10),
                     SizedBox(width: 8),
                     SkeletonBox(width: 54, height: 11, borderRadius: 5),
@@ -846,6 +953,8 @@ class _LeadCardSkeleton extends StatelessWidget {
                 SizedBox(height: 10),
                 Row(
                   children: [
+                    SkeletonBox(width: 52, height: 22, borderRadius: 10),
+                    SizedBox(width: 8),
                     Expanded(
                       child: SkeletonBox(
                         width: double.infinity,

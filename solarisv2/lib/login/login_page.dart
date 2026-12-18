@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:lottie/lottie.dart';
 import '../theme/app_theme.dart';
 import '../theme/responsive.dart';
-import '../widgets/bottom_nav.dart';
+import '../bottom_navigation_slider/bottom_nav.dart';
 import '../widgets/pulsing_loader.dart';
 import '../widgets/tactile_scale.dart';
 import 'login_viewmodel.dart';

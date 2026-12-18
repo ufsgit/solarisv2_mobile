@@ -5,17 +5,16 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../api/api.dart';
 import '../services/token_storage.dart';
+import 'api_cache_ttl_5min/new_booking_cache.dart';
 import 'new_booking_model.dart';
 
 class NewBookingViewModel extends ChangeNotifier {
-  NewBookingViewModel({TokenStorage? tokenStorage})
-    : _tokenStorage = tokenStorage ?? TokenStorage.instance;
+  NewBookingViewModel({TokenStorage? tokenStorage, NewBookingCache? cache})
+    : _tokenStorage = tokenStorage ?? TokenStorage.instance,
+      _cache = cache ?? NewBookingCache.instance;
 
   final TokenStorage _tokenStorage;
-
-  bool _contactExpanded = true;
-  bool _statusExpanded = true;
-  final Map<String, bool> _sectionExpanded = {};
+  final NewBookingCache _cache;
 
   bool _isSaving = false;
   bool _isLoadingDefaults = false;
@@ -40,10 +39,18 @@ class NewBookingViewModel extends ChangeNotifier {
 
   List<CustomFieldSection> _customSections = [];
   final Map<String, dynamic> _customFieldValues = {};
+  final Map<String, List<DropdownOption>> _dropdownCache = {};
+  final Map<String, Future<List<DropdownOption>>> _dropdownInFlight = {};
+  final Set<String> _syncedDropdownKeys = {};
 
-  bool get contactExpanded => _contactExpanded;
-  bool get statusExpanded => _statusExpanded;
-  bool isSectionExpanded(String sectionId) => _sectionExpanded[sectionId] ?? true;
+  static const List<String> _initialDropdownTypes = [
+    'enquiry_for',
+    'source',
+    'lead_status',
+    'priority',
+    'country_code',
+    'company',
+  ];
 
   bool get isSaving => _isSaving;
   bool get isLoadingDefaults => _isLoadingDefaults;
@@ -69,8 +76,6 @@ class NewBookingViewModel extends ChangeNotifier {
   String? get branch => _branch?.name;
   String? get department => _department?.name;
   List<DropdownOption> get enquiryForOptions => List.unmodifiable(_enquiryFor);
-  String? get enquiryForSummary =>
-      _enquiryFor.isEmpty ? null : _enquiryFor.map((e) => e.name).join(', ');
   String? get assignedTo => _assignedTo?.name;
 
   List<CustomFieldSection> get customSections =>
@@ -78,26 +83,183 @@ class NewBookingViewModel extends ChangeNotifier {
   Map<String, dynamic> get customFieldValues =>
       Map.unmodifiable(_customFieldValues);
 
-  void toggleContactExpanded() {
-    _contactExpanded = !_contactExpanded;
-    notifyListeners();
-  }
-
-  void toggleStatusExpanded() {
-    _statusExpanded = !_statusExpanded;
-    notifyListeners();
-  }
-
-  void toggleSectionExpanded(String sectionId) {
-    _sectionExpanded[sectionId] = !isSectionExpanded(sectionId);
-    notifyListeners();
-  }
-
   Future<void> init() async {
-    await Future.wait([
-      loadDefaultEnquiryFor(),
-      checkStatusRules(_status),
-    ]);
+    final freshness = await _hydrateFromCache();
+    final hasCachedForm =
+        _enquiryFor.isNotEmpty && _customSections.isNotEmpty;
+
+    unawaited(_syncInitialDropdowns(freshness.freshDropdowns));
+    if (!freshness.isStatusRuleFresh) {
+      unawaited(checkStatusRules(_status, background: _statusRule != null));
+    }
+    if (!freshness.isFormFresh) {
+      await loadDefaultEnquiryFor(background: hasCachedForm);
+    }
+  }
+
+  Future<({bool isFormFresh, bool isStatusRuleFresh, Set<String> freshDropdowns})>
+      _hydrateFromCache() async {
+    var changed = false;
+    var isEfFresh = false;
+    var isCfFresh = false;
+    var isStatusFresh = false;
+    final freshDropdowns = <String>{};
+
+    final efEntry = await _cache.readEntry(
+      NewBookingCache.defaultEnquiryForKey,
+    );
+    final efItems = _extractList(
+      efEntry?.data,
+    ).map(DropdownOption.fromJson).where((e) => e.id.isNotEmpty).toList();
+    if (efItems.isNotEmpty) {
+      _enquiryFor
+        ..clear()
+        ..addAll(efItems);
+      isEfFresh = efEntry?.isFresh ?? false;
+      changed = true;
+
+      final ids = efItems.map((e) => e.id).toList();
+      final cfEntry = await _cache.readEntry(
+        NewBookingCache.customFieldsKey(ids),
+      );
+      final sections = _parseSections(cfEntry?.data);
+      if (sections.isNotEmpty) {
+        _applyCustomSections(sections);
+        isCfFresh = cfEntry?.isFresh ?? false;
+      }
+    }
+
+    final ruleEntry = await _cache.readEntry(
+      NewBookingCache.statusRuleKey(_status),
+    );
+    if (ruleEntry?.data is Map<String, dynamic>) {
+      _applyStatusRule(StatusRule.fromJson(ruleEntry!.data as Map<String, dynamic>));
+      isStatusFresh = ruleEntry.isFresh;
+      changed = true;
+    }
+
+    await Future.wait(
+      _initialDropdownTypes.map((type) async {
+        final entry = await _cache.readEntry(
+          NewBookingCache.dropdownKey(type, null),
+        );
+        final items = _extractList(
+          entry?.data,
+        ).map(DropdownOption.fromJson).where((o) => o.name.isNotEmpty).toList();
+        if (items.isNotEmpty) {
+          final key = _dropdownCacheKey(type, null);
+          _dropdownCache[key] = items;
+          if (entry?.isFresh == true) {
+            _syncedDropdownKeys.add(key);
+            freshDropdowns.add(type);
+          }
+        }
+      }),
+    );
+
+    if (changed) notifyListeners();
+    return (
+      isFormFresh: isEfFresh && isCfFresh,
+      isStatusRuleFresh: isStatusFresh,
+      freshDropdowns: freshDropdowns,
+    );
+  }
+
+  Future<void> _syncInitialDropdowns(Set<String> freshDropdowns) async {
+    for (final type in _initialDropdownTypes) {
+      if (freshDropdowns.contains(type)) continue;
+      unawaited(prefetchDropdownOptions(type: type, forceSync: true));
+    }
+  }
+
+  String _dropdownCacheKey(String type, String? parentId) =>
+      '$type|${parentId ?? ''}';
+
+  List<DropdownOption>? cachedDropdownOptions(
+    String type, {
+    String? parentId,
+  }) => _dropdownCache[_dropdownCacheKey(type, parentId)];
+
+  Future<void> prefetchDropdownOptions({
+    required String type,
+    String? parentId,
+    bool forceSync = false,
+  }) async {
+    try {
+      if (forceSync) {
+        await _syncDropdownFromNetwork(type: type, parentId: parentId);
+      } else {
+        await getDropdownOptions(type: type, parentId: parentId);
+      }
+    } catch (_) {
+      // Non-fatal background sync.
+    }
+  }
+
+  Future<List<DropdownOption>> getDropdownOptions({
+    required String type,
+    String? parentId,
+  }) async {
+    final key = _dropdownCacheKey(type, parentId);
+    final memCached = _dropdownCache[key];
+    if (memCached != null) {
+      if (!_syncedDropdownKeys.contains(key)) {
+        unawaited(prefetchDropdownOptions(
+          type: type,
+          parentId: parentId,
+          forceSync: true,
+        ));
+      }
+      return memCached;
+    }
+
+    final diskEntry = await _cache.readEntry(
+      NewBookingCache.dropdownKey(type, parentId),
+    );
+    final diskItems = _extractList(
+      diskEntry?.data,
+    ).map(DropdownOption.fromJson).where((o) => o.name.isNotEmpty).toList();
+    if (diskItems.isNotEmpty) {
+      _dropdownCache[key] = diskItems;
+      if (diskEntry?.isFresh == true) {
+        _syncedDropdownKeys.add(key);
+      } else {
+        unawaited(prefetchDropdownOptions(
+          type: type,
+          parentId: parentId,
+          forceSync: true,
+        ));
+      }
+      return diskItems;
+    }
+
+    return _syncDropdownFromNetwork(type: type, parentId: parentId);
+  }
+
+  Future<List<DropdownOption>> _syncDropdownFromNetwork({
+    required String type,
+    String? parentId,
+  }) {
+    final key = _dropdownCacheKey(type, parentId);
+    final existing = _dropdownInFlight[key];
+    if (existing != null) return existing;
+
+    final future = fetchDropdownOptions(
+      type: type,
+      parentId: parentId,
+      page: 1,
+      limit: 20,
+      persistCache: true,
+    ).then((items) {
+      _dropdownCache[key] = items;
+      _syncedDropdownKeys.add(key);
+      return items;
+    }).whenComplete(() {
+      _dropdownInFlight.remove(key);
+    });
+
+    _dropdownInFlight[key] = future;
+    return future;
   }
 
   Future<Map<String, String>> _authHeaders() async {
@@ -145,35 +307,62 @@ class NewBookingViewModel extends ChangeNotifier {
     return const [];
   }
 
-  Future<void> loadDefaultEnquiryFor() async {
-    _isLoadingDefaults = true;
-    notifyListeners();
+  List<CustomFieldSection> _parseSections(dynamic decoded) {
+    return _extractList(decoded)
+        .map(CustomFieldSection.fromJson)
+        .where((s) => s.fields.isNotEmpty)
+        .toList()
+      ..sort((a, b) => a.sectionSortOrder.compareTo(b.sectionSortOrder));
+  }
+
+  void _applyCustomSections(List<CustomFieldSection> sections) {
+    _customSections = sections;
+    final validNames = sections
+        .expand((s) => s.fields)
+        .where((f) => !f.isSystemField)
+        .map((f) => f.fieldName)
+        .toSet();
+    _customFieldValues.removeWhere((key, _) => !validNames.contains(key));
+  }
+
+  Future<void> loadDefaultEnquiryFor({bool background = false}) async {
+    if (!background) {
+      _isLoadingDefaults = true;
+      notifyListeners();
+    }
 
     try {
       final uri = Uri.parse(
         Api.defaultEnquiryFor,
       ).replace(queryParameters: {'isDefault': '1'});
       final decoded = await _authorizedGet(uri);
-      final items = _extractList(
-        decoded,
-      ).map(DropdownOption.fromJson).where((e) => e.id.isNotEmpty).toList();
+      final rawItems = _extractList(decoded);
+      final items = rawItems
+          .map(DropdownOption.fromJson)
+          .where((e) => e.id.isNotEmpty)
+          .toList();
 
       if (items.isNotEmpty) {
+        unawaited(
+          _cache.writeJson(NewBookingCache.defaultEnquiryForKey, rawItems),
+        );
         _enquiryFor
           ..clear()
           ..addAll(items);
         notifyListeners();
-        await loadCustomFields();
+        await loadCustomFields(background: background);
       }
     } catch (_) {
-      // Non-fatal: user can still pick Enquiry For manually.
+      // Non-fatal: keep cached defaults or let user pick manually.
     } finally {
-      _isLoadingDefaults = false;
-      notifyListeners();
+      if (!background) {
+        _isLoadingDefaults = false;
+        notifyListeners();
+      }
     }
   }
 
-  Future<void> loadCustomFields() async {
+  Future<void> loadCustomFields({bool background = false}) async {
     final ids = _enquiryFor
         .map((e) => e.id)
         .where((id) => id.isNotEmpty)
@@ -185,32 +374,45 @@ class NewBookingViewModel extends ChangeNotifier {
       return;
     }
 
-    _isLoadingCustomFields = true;
-    notifyListeners();
+    var useBackground = background;
+    if (!useBackground) {
+      final cfEntry = await _cache.readEntry(
+        NewBookingCache.customFieldsKey(ids),
+      );
+      final cachedSections = _parseSections(cfEntry?.data);
+      if (cachedSections.isNotEmpty) {
+        _applyCustomSections(cachedSections);
+        notifyListeners();
+        if (cfEntry?.isFresh == true) return;
+        useBackground = true;
+      }
+    }
+
+    if (!useBackground) {
+      _isLoadingCustomFields = true;
+      notifyListeners();
+    }
 
     try {
       final uri = Uri.parse(Api.leadCustomFields).replace(
         queryParameters: {'efIds': ids.join(','), 'isCreate': '1'},
       );
       final decoded = await _authorizedGet(uri);
-      final sections = _extractList(decoded)
-          .map(CustomFieldSection.fromJson)
-          .where((s) => s.fields.isNotEmpty)
-          .toList()
-        ..sort((a, b) => a.sectionSortOrder.compareTo(b.sectionSortOrder));
+      final rawSections = _extractList(decoded);
+      final sections = _parseSections(rawSections);
 
-      _customSections = sections;
-      final validNames = sections
-          .expand((s) => s.fields)
-          .where((f) => !f.isSystemField)
-          .map((f) => f.fieldName)
-          .toSet();
-      _customFieldValues.removeWhere((key, _) => !validNames.contains(key));
+      unawaited(
+        _cache.writeJson(NewBookingCache.customFieldsKey(ids), rawSections),
+      );
+      _applyCustomSections(sections);
+      if (useBackground) notifyListeners();
     } catch (_) {
-      _customSections = [];
+      if (!useBackground) _customSections = [];
     } finally {
-      _isLoadingCustomFields = false;
-      notifyListeners();
+      if (!useBackground) {
+        _isLoadingCustomFields = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -220,6 +422,7 @@ class NewBookingViewModel extends ChangeNotifier {
     String? search,
     int page = 1,
     int limit = 20,
+    bool persistCache = false,
   }) async {
     final params = <String, String>{
       'type': type,
@@ -231,13 +434,79 @@ class NewBookingViewModel extends ChangeNotifier {
 
     final uri = Uri.parse(Api.dropdown).replace(queryParameters: params);
     final decoded = await _authorizedGet(uri);
-    return _extractList(
-      decoded,
-    ).map(DropdownOption.fromJson).where((o) => o.name.isNotEmpty).toList();
+    final rawList = _extractList(decoded);
+    if (persistCache && (search == null || search.trim().isEmpty)) {
+      unawaited(
+        _cache.writeJson(
+          NewBookingCache.dropdownKey(type, parentId),
+          rawList,
+        ),
+      );
+    }
+    return rawList
+        .map(DropdownOption.fromJson)
+        .where((o) => o.name.isNotEmpty)
+        .toList();
   }
 
-  Future<void> checkStatusRules(String statusName) async {
+  void _applyStatusRule(StatusRule rule) {
+    _statusRule = rule;
+    if (rule.statusTypeName != null) {
+      _statusType = rule.statusTypeName!;
+    }
+
+    _followUpEnabled = rule.isFollow;
+    if (!rule.isFollow) {
+      _followUpDateTime = null;
+    }
+
+    if (rule.isTransfer == 0) {
+      _company = null;
+      _branch = null;
+      _department = null;
+      _assignedTo = null;
+    } else if (rule.lockCompany) {
+      _company = DropdownOption(
+        id: rule.transferId!,
+        name: rule.transferName ?? 'Company #${rule.transferId}',
+      );
+      _branch = null;
+      _department = null;
+      _assignedTo = null;
+    } else if (rule.lockBranch) {
+      _branch = DropdownOption(
+        id: rule.transferId!,
+        name: rule.transferName ?? 'Branch #${rule.transferId}',
+      );
+      _department = null;
+      _assignedTo = null;
+    } else if (rule.lockDepartment) {
+      _department = DropdownOption(
+        id: rule.transferId!,
+        name: rule.transferName ?? 'Department #${rule.transferId}',
+      );
+      _assignedTo = null;
+    }
+  }
+
+  Future<void> checkStatusRules(
+    String statusName, {
+    bool background = false,
+  }) async {
     if (statusName.trim().isEmpty) return;
+    if (!background) {
+      final ruleEntry = await _cache.readEntry(
+        NewBookingCache.statusRuleKey(statusName),
+      );
+      if (ruleEntry?.data is Map<String, dynamic>) {
+        _applyStatusRule(
+          StatusRule.fromJson(ruleEntry!.data as Map<String, dynamic>),
+        );
+        notifyListeners();
+        if (ruleEntry.isFresh) return;
+      }
+    }
+
     try {
       final uri = Uri.parse(
         Api.statusRules,
@@ -245,8 +514,10 @@ class NewBookingViewModel extends ChangeNotifier {
       final decoded = await _authorizedGet(uri);
       final items = _extractList(decoded);
       if (items.isEmpty) {
-        _statusRule = null;
-        notifyListeners();
+        if (!background) {
+          _statusRule = null;
+          notifyListeners();
+        }
         return;
       }
 
@@ -258,48 +529,13 @@ class NewBookingViewModel extends ChangeNotifier {
             statusName.trim().toLowerCase(),
         orElse: () => items.first,
       );
-      final rule = StatusRule.fromJson(exact);
-      _statusRule = rule;
-      if (rule.statusTypeName != null) {
-        _statusType = rule.statusTypeName!;
-      }
-
-      _followUpEnabled = rule.isFollow;
-      if (!rule.isFollow) {
-        _followUpDateTime = null;
-      }
-
-      if (rule.isTransfer == 0) {
-        _company = null;
-        _branch = null;
-        _department = null;
-        _assignedTo = null;
-      } else if (rule.lockCompany) {
-        _company = DropdownOption(
-          id: rule.transferId!,
-          name: rule.transferName ?? 'Company #${rule.transferId}',
-        );
-        _branch = null;
-        _department = null;
-        _assignedTo = null;
-      } else if (rule.lockBranch) {
-        _branch = DropdownOption(
-          id: rule.transferId!,
-          name: rule.transferName ?? 'Branch #${rule.transferId}',
-        );
-        _department = null;
-        _assignedTo = null;
-      } else if (rule.lockDepartment) {
-        _department = DropdownOption(
-          id: rule.transferId!,
-          name: rule.transferName ?? 'Department #${rule.transferId}',
-        );
-        _assignedTo = null;
-      }
-
+      unawaited(
+        _cache.writeJson(NewBookingCache.statusRuleKey(statusName), exact),
+      );
+      _applyStatusRule(StatusRule.fromJson(exact));
       notifyListeners();
     } catch (_) {
-      // Keep current state if rule lookup fails.
+      // Non-fatal: keep cached rule if available.
     }
   }
 
@@ -349,6 +585,7 @@ class NewBookingViewModel extends ChangeNotifier {
       _branch = null;
       _department = null;
       _assignedTo = null;
+      unawaited(prefetchDropdownOptions(type: 'branch', parentId: option.id));
     }
     _company = option;
     notifyListeners();
@@ -358,6 +595,9 @@ class NewBookingViewModel extends ChangeNotifier {
     if (_branch?.id != option.id) {
       _department = null;
       _assignedTo = null;
+      unawaited(
+        prefetchDropdownOptions(type: 'department', parentId: option.id),
+      );
     }
     _branch = option;
     notifyListeners();
@@ -366,6 +606,7 @@ class NewBookingViewModel extends ChangeNotifier {
   void setDepartment(DropdownOption option) {
     if (_department?.id != option.id) {
       _assignedTo = null;
+      unawaited(prefetchDropdownOptions(type: 'user', parentId: option.id));
     }
     _department = option;
     notifyListeners();

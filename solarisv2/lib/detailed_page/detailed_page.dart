@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../Home/home_model.dart';
 import '../theme/app_theme.dart';
 import '../theme/responsive.dart';
+import '../widgets/calendar_dropdown.dart';
 import '../widgets/pulsing_loader.dart';
 import '../widgets/tactile_scale.dart';
 import 'detailed_page_viewmodel.dart';
@@ -24,6 +25,7 @@ class _DetailedPageState extends State<DetailedPage> {
   final TextEditingController _remarkController = TextEditingController();
   final FocusNode _remarkFocusNode = FocusNode();
   bool _infoExpanded = true;
+  bool _isCalendarOpen = false;
 
   @override
   void initState() {
@@ -53,26 +55,16 @@ class _DetailedPageState extends State<DetailedPage> {
     );
   }
 
-  Future<void> _pickFollowUpDateTime() async {
+  Future<void> _pickFollowUpDateTime({BuildContext? anchorContext}) async {
     final now = DateTime.now();
     final initial = _viewModel.followUpDateTime ?? now;
 
-    final pickedDate = await showDatePicker(
+    final pickedDate = await showCalendarDropdown(
       context: context,
+      anchorContext: anchorContext,
       initialDate: initial.isBefore(now) ? now : initial,
       firstDate: DateTime(now.year - 1),
       lastDate: DateTime(now.year + 5),
-      builder: (context, child) => Theme(
-        data: Theme.of(context).copyWith(
-          colorScheme: const ColorScheme.light(
-            primary: AppColors.primary,
-            onPrimary: Colors.white,
-            surface: AppColors.surface,
-            onSurface: AppColors.textPrimary,
-          ),
-        ),
-        child: child!,
-      ),
     );
     if (pickedDate == null || !mounted) return;
 
@@ -699,7 +691,9 @@ class _DetailedPageState extends State<DetailedPage> {
           ),
           const SizedBox(height: 12),
           TactileScale(
-            onTap: enabled ? _pickFollowUpDateTime : null,
+            onTap: enabled
+                ? () => setState(() => _isCalendarOpen = !_isCalendarOpen)
+                : null,
             enableHaptic: true,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -707,34 +701,63 @@ class _DetailedPageState extends State<DetailedPage> {
                 color: AppColors.surface,
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
-                  color: AppColors.border.withValues(alpha: 0.6),
+                  color: _isCalendarOpen
+                      ? AppColors.primary
+                      : AppColors.border.withValues(alpha: 0.6),
                 ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Row(
                 children: [
-                  Text(
-                    'Follow up date',
-                    style: TextStyle(
-                      fontSize: Responsive.sp(11.5, min: 10.5, max: 13),
-                      color: AppColors.textSecondary,
-                      fontWeight: FontWeight.w500,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Follow up date',
+                          style: TextStyle(
+                            fontSize: Responsive.sp(11.5, min: 10.5, max: 13),
+                            color: AppColors.textSecondary,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          dateText,
+                          style: TextStyle(
+                            fontSize: Responsive.sp(14, min: 13, max: 15.5),
+                            fontWeight: FontWeight.w600,
+                            color: enabled
+                                ? AppColors.textPrimary
+                                : AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    dateText,
-                    style: TextStyle(
-                      fontSize: Responsive.sp(14, min: 13, max: 15.5),
-                      fontWeight: FontWeight.w600,
-                      color: enabled
-                          ? AppColors.textPrimary
+                  if (enabled)
+                    Icon(
+                      _isCalendarOpen
+                          ? CupertinoIcons.chevron_up
+                          : CupertinoIcons.chevron_down,
+                      size: 15,
+                      color: _isCalendarOpen
+                          ? AppColors.primary
                           : AppColors.textSecondary,
                     ),
-                  ),
                 ],
               ),
             ),
+          ),
+          InlineCalendarDropdown(
+            expanded: enabled && _isCalendarOpen,
+            initialDate: _viewModel.followUpDateTime,
+            firstDate: DateTime(DateTime.now().year - 1),
+            lastDate: DateTime(DateTime.now().year + 5),
+            onDateSelected: (picked) {
+              setState(() => _isCalendarOpen = false);
+              _viewModel.setFollowUpDateTime(picked);
+            },
+            onCancel: () => setState(() => _isCalendarOpen = false),
           ),
         ],
       ),
