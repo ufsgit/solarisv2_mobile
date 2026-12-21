@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../company_code/company_code_page.dart';
@@ -9,6 +10,7 @@ import '../detailed_page/detailed_page.dart';
 import '../services/token_storage.dart';
 import '../theme/app_theme.dart';
 import '../theme/responsive.dart';
+import '../widgets/calendar_dropdown.dart';
 import '../widgets/skeleton_box.dart';
 import '../widgets/tactile_scale.dart';
 import 'home_model.dart';
@@ -25,6 +27,7 @@ class HomePageState extends State<HomePage> {
   final HomeViewModel _viewModel = HomeViewModel();
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  bool _showSearchBar = true;
 
   void refreshLeads() {
     _viewModel.loadLeads(refresh: true);
@@ -52,6 +55,16 @@ class HomePageState extends State<HomePage> {
     final position = _scrollController.position;
     if (position.pixels >= position.maxScrollExtent - 160) {
       _viewModel.loadMore();
+    }
+    if (position.pixels <= 10) {
+      if (!_showSearchBar) setState(() => _showSearchBar = true);
+      return;
+    }
+    final dir = position.userScrollDirection;
+    if (dir == ScrollDirection.reverse && _showSearchBar) {
+      setState(() => _showSearchBar = false);
+    } else if (dir == ScrollDirection.forward && !_showSearchBar) {
+      setState(() => _showSearchBar = true);
     }
   }
 
@@ -230,13 +243,7 @@ class HomePageState extends State<HomePage> {
         final filtered = _viewModel.filteredLeads;
 
         return Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0xFFEEF0FF), Color(0xFFF7F8FF), Color(0xFFF4F5FF)],
-            ),
-          ),
+          color: AppColors.surface,
           child: SafeArea(
             bottom: false,
             child: Column(
@@ -244,6 +251,8 @@ class HomePageState extends State<HomePage> {
                 _LeadsHeader(
                   hPad: hPad,
                   leadCount: filtered.length,
+                  showSearchBar:
+                      _showSearchBar || _viewModel.searchQuery.isNotEmpty,
                   controller: _searchController,
                   searchQuery: _viewModel.searchQuery,
                   statusFilter: _viewModel.statusFilter,
@@ -300,33 +309,53 @@ class HomePageState extends State<HomePage> {
     final showBottomLoader = _viewModel.isLoadingMore;
     final itemCount = filtered.length + (showBottomLoader ? 1 : 0);
 
-    return RefreshIndicator.adaptive(
-      color: AppColors.primary,
-      onRefresh: () => _viewModel.loadLeads(refresh: true),
-      child: ListView.separated(
-        controller: _scrollController,
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        physics: const BouncingScrollPhysics(
-          parent: AlwaysScrollableScrollPhysics(),
+    final avatarSize = Responsive.r(44, min: 38, max: 50);
+    final bottomPad =
+        Responsive.h(0.13, min: 96, max: 124) + Responsive.safeBottom;
+
+    return ColoredBox(
+      color: AppColors.surface,
+      child: RefreshIndicator.adaptive(
+        color: AppColors.primary,
+        onRefresh: () => _viewModel.loadLeads(refresh: true),
+        child: RawScrollbar(
+          controller: _scrollController,
+          interactive: true,
+          thumbVisibility: false,
+          thickness: 3.5,
+          minThumbLength: 38,
+          radius: const Radius.circular(4),
+          fadeDuration: const Duration(milliseconds: 280),
+          timeToFade: const Duration(milliseconds: 800),
+          thumbColor: AppColors.textPrimary.withValues(alpha: 0.26),
+          padding: EdgeInsets.only(right: 3, top: 6, bottom: bottomPad),
+          child: ListView.separated(
+            controller: _scrollController,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            padding: EdgeInsets.fromLTRB(0, 4, 0, bottomPad),
+            itemCount: itemCount,
+            separatorBuilder: (_, _) => Divider(
+              height: 1,
+              indent: hPad + avatarSize + 12,
+              endIndent: hPad,
+              color: AppColors.border.withValues(alpha: 0.5),
+            ),
+            itemBuilder: (context, index) {
+              if (index >= filtered.length) {
+                return _LeadCardSkeleton(hPad: hPad);
+              }
+              final item = filtered[index];
+              return _PressableLeadCard(
+                item: item,
+                hPad: hPad,
+                onTap: () => _openLeadDetail(item),
+              );
+            },
+          ),
         ),
-        padding: EdgeInsets.fromLTRB(
-          hPad,
-          8,
-          hPad,
-          Responsive.h(0.13, min: 96, max: 124) + Responsive.safeBottom,
-        ),
-        itemCount: itemCount,
-        separatorBuilder: (_, _) => const SizedBox(height: 12),
-        itemBuilder: (context, index) {
-          if (index >= filtered.length) {
-            return const _LeadCardSkeleton();
-          }
-          final item = filtered[index];
-          return _PressableLeadCard(
-            item: item,
-            onTap: () => _openLeadDetail(item),
-          );
-        },
       ),
     );
   }
@@ -336,6 +365,7 @@ class _LeadsHeader extends StatelessWidget {
   const _LeadsHeader({
     required this.hPad,
     required this.leadCount,
+    required this.showSearchBar,
     required this.controller,
     required this.searchQuery,
     required this.statusFilter,
@@ -348,6 +378,7 @@ class _LeadsHeader extends StatelessWidget {
 
   final double hPad;
   final int leadCount;
+  final bool showSearchBar;
   final TextEditingController controller;
   final String searchQuery;
   final String statusFilter;
@@ -362,12 +393,19 @@ class _LeadsHeader extends StatelessWidget {
     final controlSize = Responsive.w(0.112, min: 42, max: 48);
     final hasFilter = statusFilter != 'All';
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(hPad, 10, hPad, 8),
+    return Container(
+      padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 10),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        border: Border(
+          bottom: BorderSide(color: AppColors.border.withValues(alpha: 0.45)),
+        ),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
                 child: Column(
@@ -376,29 +414,48 @@ class _LeadsHeader extends StatelessWidget {
                     Text(
                       'Solaris',
                       style: TextStyle(
-                        fontSize: Responsive.sp(12.5, min: 11.5, max: 14),
+                        fontSize: Responsive.sp(11.5, min: 10.5, max: 13),
                         fontWeight: FontWeight.w600,
-                        color: const Color(0xFF6366F1),
+                        letterSpacing: 0.2,
+                        color: AppColors.primary,
                       ),
                     ),
-                    Text(
-                      'Leads',
-                      style: TextStyle(
-                        fontSize: Responsive.sp(26, min: 23, max: 29),
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.6,
-                        color: AppColors.textPrimary,
-                        height: 1.15,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '$leadCount ${leadCount == 1 ? 'lead' : 'leads'}',
-                      style: TextStyle(
-                        fontSize: Responsive.sp(12.5, min: 11.5, max: 14),
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textSecondary,
-                      ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Text(
+                          'Leads',
+                          style: TextStyle(
+                            fontSize: Responsive.sp(25, min: 22, max: 28),
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.6,
+                            color: AppColors.textPrimary,
+                            height: 1.15,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceMuted,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '$leadCount',
+                            style: TextStyle(
+                              fontSize: Responsive.sp(12, min: 11, max: 13),
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textSecondary,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -438,76 +495,85 @@ class _LeadsHeader extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  height: controlSize,
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: AppColors.border.withValues(alpha: 0.65),
+          AnimatedCrossFade(
+            duration: const Duration(milliseconds: 200),
+            sizeCurve: Curves.easeOutCubic,
+            crossFadeState: showSearchBar
+                ? CrossFadeState.showFirst
+                : CrossFadeState.showSecond,
+            secondChild: const SizedBox(width: double.infinity, height: 0),
+            firstChild: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      height: controlSize,
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceMuted,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: TextField(
+                        controller: controller,
+                        onChanged: onSearchChanged,
+                        style: TextStyle(
+                          fontSize: Responsive.sp(14.5, min: 13.5, max: 16),
+                          color: AppColors.textPrimary,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: 'Search leads, phone...',
+                          hintStyle: TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: Responsive.sp(14, min: 13, max: 15.5),
+                          ),
+                          prefixIcon: const Icon(
+                            CupertinoIcons.search,
+                            color: AppColors.textSecondary,
+                            size: 19,
+                          ),
+                          suffixIcon: searchQuery.isNotEmpty
+                              ? IconButton(
+                                  onPressed: onClearSearch,
+                                  icon: const Icon(
+                                    CupertinoIcons.xmark_circle_fill,
+                                    size: 18,
+                                    color: AppColors.textMuted,
+                                  ),
+                                )
+                              : null,
+                          border: InputBorder.none,
+                          contentPadding: EdgeInsets.symmetric(
+                            vertical: (controlSize - 22) / 2,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                  child: TextField(
-                    controller: controller,
-                    onChanged: onSearchChanged,
-                    style: TextStyle(
-                      fontSize: Responsive.sp(14.5, min: 13.5, max: 16),
-                      color: AppColors.textPrimary,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: 'Search leads, phone...',
-                      hintStyle: TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: Responsive.sp(14, min: 13, max: 15.5),
+                  const SizedBox(width: 10),
+                  TactileScale(
+                    onTap: onOpenFilterSheet,
+                    pressedScale: 0.92,
+                    child: Container(
+                      width: controlSize,
+                      height: controlSize,
+                      decoration: BoxDecoration(
+                        color: hasFilter
+                            ? AppColors.primary
+                            : const Color(0xFFE8EAFF),
+                        borderRadius: BorderRadius.circular(14),
                       ),
-                      prefixIcon: const Icon(
-                        CupertinoIcons.search,
-                        color: AppColors.textSecondary,
-                        size: 19,
-                      ),
-                      suffixIcon: searchQuery.isNotEmpty
-                          ? IconButton(
-                              onPressed: onClearSearch,
-                              icon: const Icon(
-                                CupertinoIcons.xmark_circle_fill,
-                                size: 18,
-                                color: AppColors.textMuted,
-                              ),
-                            )
-                          : null,
-                      border: InputBorder.none,
-                      contentPadding: EdgeInsets.symmetric(
-                        vertical: (controlSize - 22) / 2,
+                      child: Icon(
+                        Icons.filter_list_rounded,
+                        color: hasFilter
+                            ? Colors.white
+                            : const Color(0xFF4F46E5),
+                        size: 20,
                       ),
                     ),
                   ),
-                ),
+                ],
               ),
-              const SizedBox(width: 10),
-              TactileScale(
-                onTap: onOpenFilterSheet,
-                pressedScale: 0.92,
-                child: Container(
-                  width: controlSize,
-                  height: controlSize,
-                  decoration: BoxDecoration(
-                    color: hasFilter
-                        ? AppColors.primary
-                        : const Color(0xFFE8EAFF),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(
-                    Icons.filter_list_rounded,
-                    color: hasFilter ? Colors.white : const Color(0xFF4F46E5),
-                    size: 20,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
           AnimatedSize(
             duration: const Duration(milliseconds: 180),
@@ -579,30 +645,28 @@ class _LeadsHeader extends StatelessWidget {
 }
 
 class _PressableLeadCard extends StatelessWidget {
-  const _PressableLeadCard({required this.item, required this.onTap});
+  const _PressableLeadCard({
+    required this.item,
+    required this.hPad,
+    required this.onTap,
+  });
 
   final LeadItem item;
+  final double hPad;
   final VoidCallback onTap;
 
   static const List<Color> _avatarPalette = [
-    Color(0xFF4F46E5), // Indigo
-    Color(0xFF0D9488), // Teal
-    Color(0xFFDC2626), // Coral red
-    Color(0xFF0284C7), // Sky blue
-    Color(0xFFD97706), // Amber
+    Color(0xFF3B66B0), // Indigo-blue
+    Color(0xFF9A6B16), // Warm amber-olive
+    Color(0xFFC0392B), // Coral red
+    Color(0xFF1F7A4C), // Emerald green
     Color(0xFF7C3AED), // Violet
+    Color(0xFF0284C7), // Sky blue
   ];
 
   Color _avatarColor(LeadItem lead) {
     final seed = lead.id != 0 ? lead.id : lead.leadName.hashCode;
     return _avatarPalette[seed.abs() % _avatarPalette.length];
-  }
-
-  String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return '?';
-    if (parts.length == 1) return parts.first[0].toUpperCase();
-    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
 
   @override
@@ -613,49 +677,16 @@ class _PressableLeadCard extends StatelessWidget {
         ? item.enquiryFor
         : item.fullPhone;
 
-    final avatarSize = Responsive.r(42, min: 36, max: 48);
-    final chevronSize = Responsive.r(30, min: 26, max: 34);
+    final avatarSize = Responsive.r(44, min: 38, max: 50);
 
-    final cardRadius = BorderRadius.circular(
-      Responsive.r(18, min: 14, max: 22),
-    );
-
-    return TactileScale(
-      onTap: onTap,
-      pressedScale: 0.975,
-      child: Material(
-        elevation: 3,
-        shadowColor: const Color(0xFF4F46E5).withValues(alpha: 0.14),
-        color: Colors.transparent,
-        borderRadius: cardRadius,
-        child: Container(
+    return Material(
+      color: AppColors.surface,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
           padding: EdgeInsets.symmetric(
-            horizontal: Responsive.r(14, min: 11, max: 18),
-            vertical: Responsive.r(12, min: 10, max: 15),
-          ),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Color.fromARGB(255, 255, 255, 255),
-                Color.fromARGB(255, 245, 234, 249),
-              ],
-            ),
-            borderRadius: cardRadius,
-            border: Border.all(color: const Color(0xFFE6E8FA)),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF4F46E5).withValues(alpha: 0.08),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 6,
-                offset: const Offset(0, 2),
-              ),
-            ],
+            horizontal: hPad,
+            vertical: Responsive.r(12, min: 10, max: 14),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -665,18 +696,13 @@ class _PressableLeadCard extends StatelessWidget {
                 height: avatarSize,
                 decoration: BoxDecoration(
                   color: avatarColor.withValues(alpha: 0.13),
-                  borderRadius: BorderRadius.circular(
-                    Responsive.r(13, min: 10, max: 16),
-                  ),
+                  shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
-                child: Text(
-                  _initials(item.leadName),
-                  style: TextStyle(
-                    fontSize: Responsive.sp(14.5, min: 13, max: 16.5),
-                    fontWeight: FontWeight.w700,
-                    color: avatarColor,
-                  ),
+                child: Icon(
+                  Icons.person_rounded,
+                  size: Responsive.r(22, min: 19, max: 25),
+                  color: avatarColor,
                 ),
               ),
               const SizedBox(width: 12),
@@ -694,25 +720,19 @@ class _PressableLeadCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: Responsive.sp(15.5, min: 14.5, max: 17),
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.3,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: -0.25,
                               color: AppColors.textPrimary,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        _ColorPill(label: item.statusName, color: statusColor),
                         if (item.dateAdded.isNotEmpty) ...[
                           const SizedBox(width: 8),
                           Text(
-                            item.dateAdded,
+                            formatDateDmyFromString(item.dateAdded),
                             style: TextStyle(
-                              fontSize: Responsive.sp(
-                                11.5,
-                                min: 10.5,
-                                max: 12.5,
-                              ),
-                              fontWeight: FontWeight.w500,
+                              fontSize: Responsive.sp(12, min: 11, max: 13),
+                              fontWeight: FontWeight.w400,
                               color: AppColors.textMuted,
                               fontFeatures: const [
                                 FontFeature.tabularFigures(),
@@ -722,7 +742,7 @@ class _PressableLeadCard extends StatelessWidget {
                         ],
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 5),
                     Row(
                       children: [
                         Expanded(
@@ -731,31 +751,19 @@ class _PressableLeadCard extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: Responsive.sp(
-                                12.5,
-                                min: 11.5,
-                                max: 13.5,
-                              ),
-                              fontWeight: FontWeight.w500,
+                              fontSize: Responsive.sp(13, min: 12, max: 14.5),
+                              fontWeight: FontWeight.w400,
                               color: AppColors.textSecondary,
                             ),
                           ),
                         ),
                         const SizedBox(width: 8),
-                        Container(
-                          width: chevronSize,
-                          height: chevronSize,
-                          decoration: BoxDecoration(
-                            color: AppColors.surfaceMuted,
-                            borderRadius: BorderRadius.circular(
-                              Responsive.r(10, min: 8, max: 12),
-                            ),
-                          ),
-                          child: Icon(
-                            CupertinoIcons.chevron_right,
-                            size: Responsive.r(14, min: 12, max: 16),
-                            color: AppColors.textPrimary,
-                          ),
+                        _ColorPill(label: item.statusName, color: statusColor),
+                        const SizedBox(width: 6),
+                        const Icon(
+                          CupertinoIcons.chevron_down,
+                          size: 12,
+                          color: AppColors.textMuted,
                         ),
                       ],
                     ),
@@ -779,7 +787,7 @@ class _ColorPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(10),
@@ -898,37 +906,42 @@ class _LeadListSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView.separated(
-      physics: const NeverScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(
-        hPad,
-        8,
-        hPad,
-        Responsive.h(0.13, min: 96, max: 124),
+    return ColoredBox(
+      color: AppColors.surface,
+      child: ListView.separated(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(
+          0,
+          4,
+          0,
+          Responsive.h(0.13, min: 96, max: 124),
+        ),
+        itemCount: 8,
+        separatorBuilder: (_, _) => Divider(
+          height: 1,
+          indent: hPad + 56,
+          endIndent: hPad,
+          color: AppColors.border.withValues(alpha: 0.5),
+        ),
+        itemBuilder: (_, _) => _LeadCardSkeleton(hPad: hPad),
       ),
-      itemCount: 6,
-      separatorBuilder: (_, _) => const SizedBox(height: 12),
-      itemBuilder: (_, _) => const _LeadCardSkeleton(),
     );
   }
 }
 
 class _LeadCardSkeleton extends StatelessWidget {
-  const _LeadCardSkeleton();
+  const _LeadCardSkeleton({required this.hPad});
+
+  final double hPad;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE6E8FA)),
-      ),
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 12),
       child: const Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          SkeletonBox(width: 42, height: 42, borderRadius: 13),
+          SkeletonBox(width: 44, height: 44, borderRadius: 22),
           SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -944,17 +957,13 @@ class _LeadCardSkeleton extends StatelessWidget {
                         borderRadius: 6,
                       ),
                     ),
-                    SizedBox(width: 8),
-                    SkeletonBox(width: 54, height: 22, borderRadius: 10),
-                    SizedBox(width: 8),
+                    SizedBox(width: 24),
                     SkeletonBox(width: 54, height: 11, borderRadius: 5),
                   ],
                 ),
-                SizedBox(height: 10),
+                SizedBox(height: 8),
                 Row(
                   children: [
-                    SkeletonBox(width: 52, height: 22, borderRadius: 10),
-                    SizedBox(width: 8),
                     Expanded(
                       child: SkeletonBox(
                         width: double.infinity,
@@ -962,8 +971,8 @@ class _LeadCardSkeleton extends StatelessWidget {
                         borderRadius: 6,
                       ),
                     ),
-                    SizedBox(width: 8),
-                    SkeletonBox(width: 30, height: 30, borderRadius: 10),
+                    SizedBox(width: 16),
+                    SkeletonBox(width: 68, height: 22, borderRadius: 11),
                   ],
                 ),
               ],

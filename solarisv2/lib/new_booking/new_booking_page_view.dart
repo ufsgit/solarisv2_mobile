@@ -872,8 +872,25 @@ class _NewBookingPageState extends State<NewBookingPage> {
       }
     }
 
-    final rows = fields.isNotEmpty
-        ? fields.map((f) => _buildDynamicFieldRow(f, m)).toList()
+    int fieldRank(CustomFieldDefinition f) {
+      if (f.fieldName == 'lead_name') return 0;
+      if (f.fieldName == 'phone') return 1;
+      if (f.isRequired) return 2;
+      if (f.fieldName == 'email') return 3;
+      if (f.fieldName == 'source_name') return 4;
+      if (f.fieldName == 'address') return 5;
+      return 6;
+    }
+
+    final indexed = fields.asMap().entries.toList()
+      ..sort((a, b) {
+        final cmp = fieldRank(a.value).compareTo(fieldRank(b.value));
+        return cmp != 0 ? cmp : a.key.compareTo(b.key);
+      });
+    final ordered = indexed.map((e) => e.value).toList();
+
+    final rows = ordered.isNotEmpty
+        ? ordered.map((f) => _buildDynamicFieldRow(f, m)).toList()
         : _buildFallbackRows(m);
 
     return _GroupedCard(
@@ -889,9 +906,7 @@ class _NewBookingPageState extends State<NewBookingPage> {
   }
 
   Widget _buildEnquirySection(_NewBookingMetrics m) {
-    final selectedNames = _viewModel.enquiryForOptions
-        .map((e) => e.name)
-        .toList();
+    final selectedOptions = _viewModel.enquiryForOptions;
 
     return Padding(
       padding: EdgeInsets.symmetric(
@@ -918,7 +933,7 @@ class _NewBookingPageState extends State<NewBookingPage> {
                   child: Padding(
                     padding: const EdgeInsets.only(left: 8, top: 2, bottom: 2),
                     child: Text(
-                      'Select',
+                      '+ Add',
                       style: TextStyle(
                         fontSize: m.bodyFont,
                         fontWeight: FontWeight.w600,
@@ -930,15 +945,15 @@ class _NewBookingPageState extends State<NewBookingPage> {
               ),
             ],
           ),
-          if (selectedNames.isNotEmpty) ...[
+          if (selectedOptions.isNotEmpty) ...[
             SizedBox(height: Responsive.r(8, min: 6, max: 12)),
             Wrap(
               alignment: WrapAlignment.start,
               spacing: Responsive.r(6, min: 4, max: 8),
               runSpacing: Responsive.r(6, min: 4, max: 8),
-              children: selectedNames
+              children: selectedOptions
                   .map(
-                    (name) => Builder(
+                    (opt) => Builder(
                       builder: (anchorCtx) => TactileScale(
                         onTap: () =>
                             _pickMultiEnquiry(anchorContext: anchorCtx),
@@ -949,11 +964,13 @@ class _NewBookingPageState extends State<NewBookingPage> {
                                 (Responsive.width.clamp(0, 520) -
                                     m.pagePaddingH * 2 -
                                     m.cardPaddingH * 2) *
-                                0.46,
+                                0.48,
                           ),
-                          padding: EdgeInsets.symmetric(
-                            horizontal: Responsive.r(9, min: 7, max: 11),
-                            vertical: Responsive.r(5, min: 4, max: 6),
+                          padding: EdgeInsets.fromLTRB(
+                            Responsive.r(10, min: 8, max: 12),
+                            Responsive.r(5, min: 4, max: 6),
+                            Responsive.r(8, min: 6, max: 10),
+                            Responsive.r(5, min: 4, max: 6),
                           ),
                           decoration: BoxDecoration(
                             color: AppColors.primarySoft,
@@ -966,15 +983,42 @@ class _NewBookingPageState extends State<NewBookingPage> {
                               ),
                             ),
                           ),
-                          child: Text(
-                            name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: Responsive.sp(12, min: 10.5, max: 13.5),
-                              fontWeight: FontWeight.w500,
-                              color: AppColors.primaryDark,
-                            ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  opt.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: Responsive.sp(
+                                      12,
+                                      min: 10.5,
+                                      max: 13.5,
+                                    ),
+                                    fontWeight: FontWeight.w500,
+                                    color: AppColors.primaryDark,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  final updated = _viewModel.enquiryForOptions
+                                      .where((e) => e.id != opt.id)
+                                      .toList();
+                                  _viewModel.setEnquiryForList(updated);
+                                },
+                                child: const Icon(
+                                  CupertinoIcons.xmark,
+                                  size: 12,
+                                  color: AppColors.primaryDark,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -991,7 +1035,7 @@ class _NewBookingPageState extends State<NewBookingPage> {
   List<Widget> _buildFallbackRows(_NewBookingMetrics m) {
     return [
       _InlineTextRow(
-        label: 'Lead Name',
+        label: 'Lead name',
         isRequired: true,
         hint: 'Full name',
         controller: _nameController,
@@ -1000,7 +1044,7 @@ class _NewBookingPageState extends State<NewBookingPage> {
       ),
       Builder(
         builder: (anchorCtx) => _InlinePhoneRow(
-          label: 'Phone',
+          label: 'Phone number',
           countryCode: _viewModel.countryCode,
           controller: _phoneController,
           metrics: m,
@@ -1014,8 +1058,8 @@ class _NewBookingPageState extends State<NewBookingPage> {
         ),
       ),
       _InlineTextRow(
-        label: 'Email Address',
-        hint: 'name@company.in',
+        label: 'Email address',
+        hint: 'Optional',
         controller: _emailController,
         metrics: m,
         keyboardType: TextInputType.emailAddress,
@@ -1024,7 +1068,7 @@ class _NewBookingPageState extends State<NewBookingPage> {
         builder: (anchorCtx) => _InlineSelectRow(
           label: 'Source',
           value: _viewModel.sourceOption?.name,
-          placeholder: 'Select source',
+          placeholder: 'Optional',
           metrics: m,
           onTap: () => _pickDropdownOption(
             title: 'Select Source',
@@ -1037,7 +1081,7 @@ class _NewBookingPageState extends State<NewBookingPage> {
       ),
       _InlineTextRow(
         label: 'Address',
-        hint: 'Street, city',
+        hint: 'Optional',
         controller: _addressController,
         metrics: m,
         maxLines: 2,
@@ -1140,7 +1184,7 @@ class _NewBookingPageState extends State<NewBookingPage> {
         child: _viewModel.isSaving
             ? const CupertinoActivityIndicator(color: Colors.white, radius: 10)
             : Text(
-                'Save',
+                'Save lead',
                 style: TextStyle(
                   fontSize: m.sectionFont,
                   fontWeight: FontWeight.w700,
@@ -1185,7 +1229,7 @@ class _NewBookingPageState extends State<NewBookingPage> {
         return _InlineTextRow(
           label: field.fieldLabel,
           isRequired: field.isRequired,
-          hint: 'name@company.in',
+          hint: field.isRequired ? 'name@company.in' : 'Optional',
           controller: _emailController,
           metrics: m,
           keyboardType: TextInputType.emailAddress,
@@ -1194,7 +1238,7 @@ class _NewBookingPageState extends State<NewBookingPage> {
         return _InlineTextRow(
           label: field.fieldLabel,
           isRequired: field.isRequired,
-          hint: 'Street, city',
+          hint: field.isRequired ? 'Street, city' : 'Optional',
           controller: _addressController,
           metrics: m,
           maxLines: 2,
@@ -1223,7 +1267,7 @@ class _NewBookingPageState extends State<NewBookingPage> {
             label: field.fieldLabel,
             isRequired: field.isRequired,
             value: _viewModel.sourceOption?.name,
-            placeholder: 'Select source',
+            placeholder: field.isRequired ? 'Select source' : 'Optional',
             metrics: m,
             onTap: () => _pickDropdownOption(
               title: 'Select Source',
@@ -1292,14 +1336,19 @@ class _NewBookingPageState extends State<NewBookingPage> {
         final parsed = currentValue != null
             ? DateTime.tryParse(currentValue.toString())
             : null;
+        final displayDate = parsed != null
+            ? formatDateDmy(parsed)
+            : (currentValue?.toString().isNotEmpty == true
+                  ? formatDateDmyFromString(currentValue.toString())
+                  : null);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _InlineSelectRow(
               label: field.fieldLabel,
               isRequired: field.isRequired,
-              value: currentValue?.toString(),
-              placeholder: 'YYYY-MM-DD',
+              value: displayDate,
+              placeholder: 'DD-MM-YYYY',
               trailingIcon: isOpen
                   ? CupertinoIcons.chevron_up
                   : CupertinoIcons.calendar,
@@ -1410,9 +1459,10 @@ class _NewBookingPageState extends State<NewBookingPage> {
                     ),
                     enableHaptic: true,
                     child: Container(
+                      constraints: const BoxConstraints(minWidth: 108),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 7,
+                        horizontal: 16,
+                        vertical: 8,
                       ),
                       decoration: BoxDecoration(
                         color: AppColors.primarySoft,
@@ -1425,6 +1475,7 @@ class _NewBookingPageState extends State<NewBookingPage> {
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
                             _viewModel.status,
@@ -1552,8 +1603,8 @@ class _NewBookingPageState extends State<NewBookingPage> {
                       label: 'Follow Up Date',
                       value: _viewModel.followUpDateTime == null
                           ? null
-                          : _formatDateYmd(_viewModel.followUpDateTime),
-                      placeholder: 'YYYY-MM-DD',
+                          : formatDateDmy(_viewModel.followUpDateTime),
+                      placeholder: 'DD-MM-YYYY',
                       trailingIcon: _openCalendarKey == '__follow_up__'
                           ? CupertinoIcons.chevron_up
                           : CupertinoIcons.calendar,
@@ -1989,7 +2040,7 @@ class _InlinePhoneRow extends StatelessWidget {
                 height: 1.2,
               ),
               decoration: InputDecoration(
-                hintText: '10-digit',
+                hintText: '10-digit number',
                 hintStyle: TextStyle(
                   color: AppColors.textMuted,
                   fontSize: metrics.bodyFont,

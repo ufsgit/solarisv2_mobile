@@ -4,6 +4,28 @@ import 'package:flutter/services.dart';
 
 import '../theme/app_theme.dart';
 
+/// Formats a [DateTime] as `DD-MM-YYYY` (or [fallback] when null).
+String formatDateDmy(DateTime? dt, {String fallback = 'DD-MM-YYYY'}) {
+  if (dt == null) return fallback;
+  final dd = dt.day.toString().padLeft(2, '0');
+  final mm = dt.month.toString().padLeft(2, '0');
+  final yyyy = dt.year.toString().padLeft(4, '0');
+  return '$dd-$mm-$yyyy';
+}
+
+/// Normalizes common API date strings (`YYYY-MM-DD` or `DD/MM/YYYY`) to `DD-MM-YYYY`.
+String formatDateDmyFromString(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return trimmed;
+  final slashParts = trimmed.split('/');
+  if (slashParts.length == 3 && slashParts[2].length == 4) {
+    return '${slashParts[0].padLeft(2, '0')}-${slashParts[1].padLeft(2, '0')}-${slashParts[2]}';
+  }
+  final parsed = DateTime.tryParse(trimmed);
+  if (parsed != null) return formatDateDmy(parsed);
+  return trimmed;
+}
+
 /// Universal inline dropdown calendar that expands smoothly beneath a date field
 /// and auto-scrolls into view when opened.
 class InlineCalendarDropdown extends StatefulWidget {

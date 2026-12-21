@@ -27,8 +27,8 @@ class _AppShellState extends State<AppShell> {
   late final List<Widget> _pages = [
     HomePage(key: _homeKey),
     const DashboardPage(),
-    const ReportPage(),
     const SettingsPage(),
+    const ReportPage(),
   ];
 
   @override
@@ -172,8 +172,13 @@ class _FloatingBottomNavState extends State<_FloatingBottomNav>
       icon: Icons.bar_chart_rounded,
       activeIcon: Icons.bar_chart_rounded,
     ),
-    _NavItemData(label: 'Customer', assetPath: 'assets/icons/customers.png'),
+    _NavItemData(
+      label: 'Dashboard',
+      icon: Icons.dashboard_outlined,
+      activeIcon: Icons.dashboard_rounded,
+    ),
     _NavItemData(label: 'Task', assetPath: 'assets/icons/task.png'),
+    _NavItemData(label: 'Customer', assetPath: 'assets/icons/customers.png'),
   ];
 
   // Critically damped spring for button taps (no overshoot); under-damped for drag release.

@@ -153,10 +153,8 @@ class _DetailedPageState extends State<DetailedPage> {
     Navigator.of(context).pop();
   }
 
-  String _formatFollowUpDate(DateTime? dt) {
-    if (dt == null) return 'Select date';
-    return '${dt.day}/${dt.month}/${dt.year}';
-  }
+  String _formatFollowUpDate(DateTime? dt) =>
+      formatDateDmy(dt, fallback: 'Select date');
 
   @override
   Widget build(BuildContext context) {

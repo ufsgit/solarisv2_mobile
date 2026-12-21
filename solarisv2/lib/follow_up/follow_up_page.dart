@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../theme/responsive.dart';
+import '../widgets/calendar_dropdown.dart';
 import '../widgets/inline_calendar_card.dart';
 import 'follow_up_viewmodel.dart';
 
@@ -166,12 +167,8 @@ class _FollowUpPageState extends State<FollowUpPage> {
     _viewModel.setNextTime(time);
   }
 
-  String _formatDate(DateTime? dt) {
-    if (dt == null) return 'dd/mm/yyyy';
-    final dd = dt.day.toString().padLeft(2, '0');
-    final mm = dt.month.toString().padLeft(2, '0');
-    return '$dd/$mm/${dt.year}';
-  }
+  String _formatDate(DateTime? dt) =>
+      formatDateDmy(dt, fallback: 'dd-mm-yyyy');
 
   String _formatTime(TimeOfDay? time) {
     if (time == null) return '--:-- --';
@@ -182,7 +179,7 @@ class _FollowUpPageState extends State<FollowUpPage> {
   }
 
   String _formatEntryDateTime(DateTime? dt) {
-    if (dt == null) return 'dd/mm/yyyy  --:-- --';
+    if (dt == null) return 'dd-mm-yyyy  --:-- --';
     return '${_formatDate(dt)}  ${_formatTime(TimeOfDay.fromDateTime(dt))}';
   }
 
