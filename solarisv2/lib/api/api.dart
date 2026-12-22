@@ -16,4 +16,6 @@ class Api {
       '$baseUrl/api/shared/leads/custom-fields';
   static const String dropdown = '$baseUrl/api/shared/dropdown';
   static const String statusRules = '$baseUrl/api/web/status';
+  static const String task = '$baseUrl/api/web/tasks';
+
 }

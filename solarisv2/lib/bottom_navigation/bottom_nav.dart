@@ -8,7 +8,7 @@ import '../Home/home_view.dart';
 import '../dashboard/dashboard_page.dart';
 import '../new_booking/new_booking_page_view.dart';
 import '../report/report_page.dart';
-import '../settings/settings_page.dart';
+import '../task/task_page.dart';
 import '../theme/app_theme.dart';
 import '../theme/responsive.dart';
 import '../widgets/tactile_scale.dart';
@@ -22,12 +22,13 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   final GlobalKey<HomePageState> _homeKey = GlobalKey<HomePageState>();
+  final GlobalKey<TaskPageState> _taskKey = GlobalKey<TaskPageState>();
   final ValueNotifier<int> _selectedIndex = ValueNotifier<int>(0);
 
   late final List<Widget> _pages = [
     HomePage(key: _homeKey),
     const DashboardPage(),
-    const SettingsPage(),
+    TaskPage(key: _taskKey),
     const ReportPage(),
   ];
 
@@ -44,6 +45,14 @@ class _AppShellState extends State<AppShell> {
     if (returningToLeads) {
       _homeKey.currentState?.refreshLeads();
     }
+  }
+
+  Future<void> _onFabPressed() async {
+    if (_selectedIndex.value == 2) {
+      await _taskKey.currentState?.openCreateTask();
+      return;
+    }
+    await _openNewBooking();
   }
 
   Future<void> _openNewBooking() async {
@@ -93,9 +102,10 @@ class _AppShellState extends State<AppShell> {
             child: SafeArea(
               top: false,
               child: TactileScale(
-                onTap: _openNewBooking,
+                onTap: _onFabPressed,
                 enableHaptic: true,
                 pressedScale: 0.92,
+                borderRadius: BorderRadius.circular(32),
                 child: Container(
                   width: Responsive.r(56, min: 48, max: 62),
                   height: Responsive.r(56, min: 48, max: 62),

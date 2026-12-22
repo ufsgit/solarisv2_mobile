@@ -3,7 +3,7 @@ import 'company_code/company_code_page.dart';
 import 'services/token_storage.dart';
 import 'theme/app_theme.dart';
 import 'theme/responsive.dart';
-import 'bottom_navigation_slider/bottom_nav.dart';
+import 'bottom_navigation/bottom_nav.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

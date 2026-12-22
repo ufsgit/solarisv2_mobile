@@ -17,7 +17,7 @@ class NewBookingViewModel extends ChangeNotifier {
   final NewBookingCache _cache;
 
   bool _isSaving = false;
-  bool _isLoadingDefaults = false;
+  bool _isLoadingDefaults = true;
   bool _isLoadingCustomFields = false;
   String? _errorMessage;
 
@@ -88,12 +88,20 @@ class NewBookingViewModel extends ChangeNotifier {
     final hasCachedForm =
         _enquiryFor.isNotEmpty && _customSections.isNotEmpty;
 
+    if (hasCachedForm) {
+      _isLoadingDefaults = false;
+      notifyListeners();
+    }
+
     unawaited(_syncInitialDropdowns(freshness.freshDropdowns));
     if (!freshness.isStatusRuleFresh) {
       unawaited(checkStatusRules(_status, background: _statusRule != null));
     }
     if (!freshness.isFormFresh) {
       await loadDefaultEnquiryFor(background: hasCachedForm);
+    } else {
+      _isLoadingDefaults = false;
+      notifyListeners();
     }
   }
 

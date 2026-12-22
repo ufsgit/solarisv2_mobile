@@ -54,7 +54,7 @@ class LeadItem {
       countryCode: (json['countryCode'] ?? '').toString(),
       phone: (json['phone'] ?? '').toString(),
       enquiryFor: (json['enquiryFor'] ?? '').toString(),
-      statusName: (json['statusName'] ?? 'New').toString(),
+      statusName: (json['statusName'] ?? '').toString().trim(),
       isFollow: json['isFollow'] == true,
       colorHex: (json['color'] ?? '').toString(),
       priority: (json['priority'] ?? '').toString(),

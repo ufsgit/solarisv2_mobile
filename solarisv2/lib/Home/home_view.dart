@@ -5,13 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
-import '../company_code/company_code_page.dart';
 import '../detailed_page/detailed_page.dart';
-import '../services/token_storage.dart';
 import '../theme/app_theme.dart';
 import '../theme/responsive.dart';
 import '../widgets/calendar_dropdown.dart';
 import '../widgets/skeleton_box.dart';
+import '../widgets/solaris_app_bar.dart';
 import '../widgets/tactile_scale.dart';
 import 'home_model.dart';
 import 'home_viewmodel.dart';
@@ -155,84 +154,6 @@ class HomePageState extends State<HomePage> {
     refreshLeads();
   }
 
-  Future<void> _logout() async {
-    await TokenStorage.instance.clearToken();
-    if (!mounted) return;
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute<void>(builder: (_) => const CompanyCodePage()),
-      (_) => false,
-    );
-  }
-
-  void _showProfileMenu() {
-    HapticFeedback.selectionClick();
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) {
-        return ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-            child: Container(
-              color: AppColors.surface.withValues(alpha: 0.94),
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
-              child: SafeArea(
-                top: false,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 36,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: AppColors.border,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    ListTile(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      leading: Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEF4444).withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(
-                          Icons.logout_rounded,
-                          color: Color(0xFFDC2626),
-                          size: 20,
-                        ),
-                      ),
-                      title: const Text(
-                        'Log out',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFFDC2626),
-                        ),
-                      ),
-                      onTap: () {
-                        Navigator.pop(sheetContext);
-                        _logout();
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final hPad = Responsive.w(0.042, min: 14, max: 20);
@@ -266,7 +187,6 @@ class HomePageState extends State<HomePage> {
                     HapticFeedback.selectionClick();
                     _viewModel.setStatusFilter('All');
                   },
-                  onAvatarTap: _showProfileMenu,
                 ),
                 Expanded(child: _buildBody(filtered, hPad)),
               ],
@@ -373,7 +293,6 @@ class _LeadsHeader extends StatelessWidget {
     required this.onClearSearch,
     required this.onOpenFilterSheet,
     required this.onClearFilter,
-    required this.onAvatarTap,
   });
 
   final double hPad;
@@ -386,115 +305,21 @@ class _LeadsHeader extends StatelessWidget {
   final VoidCallback onClearSearch;
   final VoidCallback onOpenFilterSheet;
   final VoidCallback onClearFilter;
-  final VoidCallback onAvatarTap;
 
   @override
   Widget build(BuildContext context) {
     final controlSize = Responsive.w(0.112, min: 42, max: 48);
     final hasFilter = statusFilter != 'All';
 
-    return Container(
-      padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 10),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        border: Border(
-          bottom: BorderSide(color: AppColors.border.withValues(alpha: 0.45)),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Solaris',
-                      style: TextStyle(
-                        fontSize: Responsive.sp(11.5, min: 10.5, max: 13),
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.2,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Text(
-                          'Leads',
-                          style: TextStyle(
-                            fontSize: Responsive.sp(25, min: 22, max: 28),
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.6,
-                            color: AppColors.textPrimary,
-                            height: 1.15,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.surfaceMuted,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            '$leadCount',
-                            style: TextStyle(
-                              fontSize: Responsive.sp(12, min: 11, max: 13),
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textSecondary,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              TactileScale(
-                onTap: onAvatarTap,
-                enableHaptic: true,
-                pressedScale: 0.92,
-                child: Container(
-                  width: Responsive.r(42, min: 36, max: 48),
-                  height: Responsive.r(42, min: 36, max: 48),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xFF3B82F6), Color(0xFF6366F1)],
-                    ),
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.primary.withValues(alpha: 0.25),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  alignment: Alignment.center,
-                  child: const Text(
-                    'S',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+    return SolarisAppBar(
+      title: 'Leads',
+      count: leadCount,
+      horizontalPadding: hPad,
+      bottom: Padding(
+        padding: EdgeInsets.symmetric(horizontal: hPad),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
           AnimatedCrossFade(
             duration: const Duration(milliseconds: 200),
             sizeCurve: Curves.easeOutCubic,
@@ -639,6 +464,7 @@ class _LeadsHeader extends StatelessWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -786,14 +612,23 @@ class _ColorPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pillWidth = Responsive.r(88, min: 76, max: 100);
+    if (label.trim().isEmpty) {
+      return SizedBox(width: pillWidth);
+    }
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
+      width: pillWidth,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
         label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
         style: TextStyle(
           fontSize: Responsive.sp(11.5, min: 10.5, max: 12.5),
           fontWeight: FontWeight.w600,
