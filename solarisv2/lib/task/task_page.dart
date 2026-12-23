@@ -8,6 +8,7 @@ import '../theme/responsive.dart';
 import '../widgets/calendar_dropdown.dart';
 import '../widgets/skeleton_box.dart';
 import '../widgets/solaris_app_bar.dart';
+import 'task_detail_page.dart';
 import 'task_form_page.dart';
 import 'task_model.dart';
 import 'task_viewmodel.dart';
@@ -288,6 +289,21 @@ class TaskPageState extends State<TaskPage> {
     }
   }
 
+  Future<void> _openTaskDetail(TaskItem item) async {
+    HapticFeedback.selectionClick();
+    final result = await Navigator.of(context).push<String>(
+      CupertinoPageRoute<String>(
+        builder: (_) => TaskDetailPage(
+          task: item,
+          taskViewModel: _viewModel,
+        ),
+      ),
+    );
+    if (result != null && mounted) {
+      _showMessage(result);
+    }
+  }
+
   Future<void> _openTaskFormSheet({TaskItem? existing}) async {
     final result = await Navigator.of(context).push<String>(
       PageRouteBuilder<String>(
@@ -474,7 +490,8 @@ class TaskPageState extends State<TaskPage> {
             return _TaskRow(
               item: item,
               hPad: hPad,
-              onTap: () => _openTaskActionsSheet(item),
+              onTap: () => _openTaskDetail(item),
+              onLongPress: () => _openTaskActionsSheet(item),
             );
           },
         ),
@@ -654,11 +671,13 @@ class _TaskRow extends StatelessWidget {
     required this.item,
     required this.hPad,
     required this.onTap,
+    this.onLongPress,
   });
 
   final TaskItem item;
   final double hPad;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -669,6 +688,7 @@ class _TaskRow extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: hPad,
