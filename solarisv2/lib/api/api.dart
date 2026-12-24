@@ -17,5 +17,8 @@ class Api {
   static const String dropdown = '$baseUrl/api/shared/dropdown';
   static const String statusRules = '$baseUrl/api/web/status';
   static const String task = '$baseUrl/api/web/tasks';
+  static const String nextTaskProcessFlow =
+      '$baseUrl/api/web/task-process-flow/next-task';
 
+  static String taskFollowUp(int taskId) => '$task/$taskId/followup';
 }

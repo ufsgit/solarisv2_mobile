@@ -1,18 +1,26 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
+import '../api/api.dart';
+import '../services/token_storage.dart';
 import '../widgets/calendar_dropdown.dart';
 import 'task_detail_model.dart';
 import 'task_model.dart';
+import 'task_process_flow_model.dart';
 import 'task_viewmodel.dart';
 
-/// Manages state, status options, collapsible notes, and saving for [TaskDetailPage].
+/// Manages state, status options, process flow, notes, and saving for [TaskDetailPage].
 class TaskDetailViewModel extends ChangeNotifier {
   TaskDetailViewModel({
     required this.task,
     required this._taskViewModel,
-  }) : _initialComments = task.description.trim() {
+    TokenStorage? tokenStorage,
+  }) : _tokenStorage = tokenStorage ?? TokenStorage.instance,
+       _initialComments = task.description.trim() {
     _comments = _initialComments;
     _statuses = List<TaskStatusOption>.from(TaskStatusOption.defaults);
     _selectedStatus = _findInitialStatus(_statuses);
@@ -23,6 +31,7 @@ class TaskDetailViewModel extends ChangeNotifier {
 
   final TaskItem task;
   final TaskViewModel _taskViewModel;
+  final TokenStorage _tokenStorage;
   final String _initialComments;
 
   late List<TaskStatusOption> _statuses;
@@ -30,17 +39,29 @@ class TaskDetailViewModel extends ChangeNotifier {
   bool _showAllStatuses = false;
   bool _showCommentsSection = true;
   bool _isSaving = false;
+  bool _isLoadingFlow = false;
   String? _errorMessage;
   String _comments = '';
   String _remarks = '';
+
+  TaskProcessFlowResponse? _processFlow;
+  final Map<int, int> _selectedEventOptions = {};
+  final Map<int, String> _customFieldValues = {};
 
   List<TaskStatusOption> get statuses => _statuses;
   TaskStatusOption? get selectedStatus => _selectedStatus;
   bool get showAllStatuses => _showAllStatuses;
   bool get showCommentsSection => _showCommentsSection;
   bool get isSaving => _isSaving;
+  bool get isLoadingFlow => _isLoadingFlow;
   String? get errorMessage => _errorMessage;
   String get initialComments => _initialComments;
+
+  TaskProcessFlowResponse? get processFlow => _processFlow;
+  Map<int, int> get selectedEventOptions =>
+      Map.unmodifiable(_selectedEventOptions);
+  Map<int, String> get customFieldValues =>
+      Map.unmodifiable(_customFieldValues);
 
   bool get hasExtraStatuses => _statuses.length > collapsedStatusLimit;
 
@@ -62,7 +83,9 @@ class TaskDetailViewModel extends ChangeNotifier {
         task.statusName.trim().toLowerCase();
     final commentsChanged = _comments.trim() != _initialComments;
     final remarksChanged = _remarks.trim().isNotEmpty;
-    return statusChanged || commentsChanged || remarksChanged;
+    final flowChanged =
+        _processFlow?.flow != null || _customFieldValues.isNotEmpty;
+    return statusChanged || commentsChanged || remarksChanged || flowChanged;
   }
 
   bool get canSave => !_isSaving && _selectedStatus != null && hasChanges;
@@ -143,14 +166,108 @@ class TaskDetailViewModel extends ChangeNotifier {
     return null;
   }
 
+  String? _buildBaseFlowString(TaskStatusOption status) {
+    if (task.processFlowString != null && task.processFlowString!.isNotEmpty) {
+      return task.processFlowString;
+    }
+    final statusId = status.id;
+    final taskTypeId = task.taskTypeId;
+    final enquiryForId = task.enquiryForIds.isNotEmpty
+        ? task.enquiryForIds.first
+        : null;
+    if (statusId == null || taskTypeId == null || enquiryForId == null) {
+      return null;
+    }
+    return '$enquiryForId-$taskTypeId-$statusId';
+  }
+
+  String? _buildCurrentFlowString() {
+    final status = _selectedStatus;
+    if (status == null) return null;
+    final base = _buildBaseFlowString(status);
+    if (base == null || base.isEmpty) return null;
+    if (_selectedEventOptions.isEmpty) return base;
+
+    final sortedEntries = _selectedEventOptions.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    final suffix = sortedEntries
+        .map((e) => '${e.key}[${e.value}]')
+        .join('-');
+    return '$base-$suffix';
+  }
+
   void selectStatus(TaskStatusOption option) {
     if (_selectedStatus?.label.toLowerCase() == option.label.toLowerCase()) {
       _selectedStatus = null;
+      _processFlow = null;
+      _selectedEventOptions.clear();
+      _customFieldValues.clear();
     } else {
       _selectedStatus = option;
+      _processFlow = null;
+      _selectedEventOptions.clear();
+      _customFieldValues.clear();
+      unawaited(_fetchNextTaskFlow());
     }
     _errorMessage = null;
     notifyListeners();
+  }
+
+  void selectEventOption(int customFieldId, int optionId, {String? label}) {
+    _selectedEventOptions[customFieldId] = optionId;
+    if (label != null) {
+      _customFieldValues[customFieldId] = label;
+    }
+    _errorMessage = null;
+    notifyListeners();
+    unawaited(_fetchNextTaskFlow());
+  }
+
+  void setCustomFieldValue(int customFieldId, String value) {
+    _customFieldValues[customFieldId] = value;
+    _errorMessage = null;
+    notifyListeners();
+  }
+
+  Future<void> _fetchNextTaskFlow() async {
+    final flowString = _buildCurrentFlowString();
+    if (flowString == null || flowString.isEmpty) return;
+
+    _isLoadingFlow = true;
+    notifyListeners();
+
+    try {
+      final token = await _tokenStorage.getToken();
+      final uri = Uri.parse(Api.nextTaskProcessFlow).replace(
+        queryParameters: {
+          'processFlowString': flowString,
+          if (task.leadId != null) 'leadId': task.leadId.toString(),
+        },
+      );
+      final response = await http
+          .get(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              if (token != null && token.isNotEmpty)
+                'Authorization': 'Bearer $token',
+            },
+          )
+          .timeout(const Duration(seconds: 15));
+
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map<String, dynamic>) {
+          _processFlow = TaskProcessFlowResponse.fromJson(decoded);
+        }
+      }
+    } catch (_) {
+      // Non-fatal: keep normal status save working if process flow lookup fails.
+    } finally {
+      _isLoadingFlow = false;
+      notifyListeners();
+    }
   }
 
   void toggleShowAllStatuses() {
@@ -184,10 +301,41 @@ class TaskDetailViewModel extends ChangeNotifier {
     return '$notes\nRemarks: $remarks';
   }
 
+  String? _validateProcessFlow() {
+    final pf = _processFlow;
+    if (pf == null) return null;
+    if (pf.requiresEventSelection) {
+      return 'Please select an event option to continue.';
+    }
+    for (final field in pf.customFields) {
+      if (field.isDataEntry && field.isMandatory) {
+        final val = _customFieldValues[field.customFieldId]?.trim() ?? '';
+        if (val.isEmpty) {
+          return '${field.customFieldName} is required.';
+        }
+      }
+    }
+    for (final doc in pf.documents) {
+      if (doc.isSelect && doc.isMandatory) {
+        if (doc.documentPath == null || doc.documentPath!.trim().isEmpty) {
+          return '${doc.documentName} document is required.';
+        }
+      }
+    }
+    return null;
+  }
+
   Future<bool> save() async {
     final status = _selectedStatus;
     if (status == null) {
       _errorMessage = 'Please select a status first.';
+      notifyListeners();
+      return false;
+    }
+
+    final flowError = _validateProcessFlow();
+    if (flowError != null) {
+      _errorMessage = flowError;
       notifyListeners();
       return false;
     }
@@ -197,6 +345,52 @@ class TaskDetailViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
+      final flow = _processFlow?.flow;
+      if (flow != null) {
+        final token = await _tokenStorage.getToken();
+        final updates = _processFlow!.customFields
+            .where((f) => f.isDataEntry)
+            .map((f) => {
+                  'customFieldId': f.customFieldId,
+                  'value': _customFieldValues[f.customFieldId] ?? '',
+                })
+            .toList();
+
+        final response = await http
+            .post(
+              Uri.parse(Api.taskFollowUp(task.id)),
+              headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                if (token != null && token.isNotEmpty)
+                  'Authorization': 'Bearer $token',
+              },
+              body: jsonEncode({
+                'taskStatusId': status.id ?? task.taskStatusId,
+                'taskStatusName': status.label,
+                'description': _composeDescription(),
+                'remarks': _remarks.trim(),
+                'updateInLeadStatus': flow.updateInLeadStatus,
+                'leadStatusId': flow.leadStatusId,
+                'leadStatusName': flow.leadStatusName,
+                'nextTasks': _processFlow!.nextTasks
+                    .map((t) => t.toJson())
+                    .toList(),
+                'customFieldUpdates': updates,
+              }),
+            )
+            .timeout(const Duration(seconds: 15));
+
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          final decoded = jsonDecode(response.body);
+          _errorMessage =
+              (decoded is Map ? decoded['message'] : null)?.toString() ??
+              'Failed to save task follow-up';
+          return false;
+        }
+        return true;
+      }
+
       final err = await _taskViewModel.updateTask(
         taskId: task.id,
         taskName: task.taskName,
