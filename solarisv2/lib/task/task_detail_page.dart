@@ -10,6 +10,7 @@ import '../widgets/tactile_scale.dart';
 import 'task_detail_model.dart';
 import 'task_detail_viewmodel.dart';
 import 'task_model.dart';
+import 'task_process_flow_model.dart';
 import 'task_viewmodel.dart';
 
 /// Task update page opened when tapping any task item from [TaskPage].
@@ -215,6 +216,26 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
                             _viewModel.toggleShowAllStatuses();
                           },
                         ),
+                        if (_viewModel.isLoadingFlow ||
+                            _viewModel.processFlow != null) ...[
+                          const SizedBox(height: 16),
+                          _ProcessFlowSection(
+                            isLoading: _viewModel.isLoadingFlow,
+                            processFlow: _viewModel.processFlow,
+                            selectedEventOptions:
+                                _viewModel.selectedEventOptions,
+                            customFieldValues: _viewModel.customFieldValues,
+                            onSelectEventOption: (fieldId, optId, label) {
+                              HapticFeedback.selectionClick();
+                              _viewModel.selectEventOption(
+                                fieldId,
+                                optId,
+                                label: label,
+                              );
+                            },
+                            onCustomFieldChanged: _viewModel.setCustomFieldValue,
+                          ),
+                        ],
                         const SizedBox(height: 20),
                         _CommentsCard(
                           expanded: _viewModel.showCommentsSection,
@@ -534,6 +555,313 @@ class _StatusOptionChip extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ProcessFlowSection extends StatelessWidget {
+  const _ProcessFlowSection({
+    required this.isLoading,
+    required this.processFlow,
+    required this.selectedEventOptions,
+    required this.customFieldValues,
+    required this.onSelectEventOption,
+    required this.onCustomFieldChanged,
+  });
+
+  final bool isLoading;
+  final TaskProcessFlowResponse? processFlow;
+  final Map<int, int> selectedEventOptions;
+  final Map<int, String> customFieldValues;
+  final void Function(int fieldId, int optionId, String label)
+  onSelectEventOption;
+  final void Function(int fieldId, String value) onCustomFieldChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    if (isLoading) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFE5EAF2)),
+        ),
+        child: const Row(
+          children: [
+            CupertinoActivityIndicator(radius: 9),
+            SizedBox(width: 10),
+            Text(
+              'Loading next task flow...',
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w500,
+                color: Color(0xFF64748B),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final pf = processFlow;
+    if (pf == null) return const SizedBox.shrink();
+
+    final eventFields = pf.customFields
+        .where((f) => f.isEvent && f.options.isNotEmpty)
+        .toList();
+    final entryFields = pf.customFields
+        .where((f) => f.isDataEntry || f.isViewOnly)
+        .toList();
+
+    if (eventFields.isEmpty &&
+        entryFields.isEmpty &&
+        pf.documents.isEmpty &&
+        pf.nextTasks.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (pf.requiresEventSelection && eventFields.isNotEmpty)
+          _flowCard(
+            title: 'Select event option',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: eventFields.map((field) {
+                final selectedId = selectedEventOptions[field.customFieldId];
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${field.customFieldName}${field.isMandatory ? ' *' : ''}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF1E293B),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: field.options.map((opt) {
+                          final active = selectedId == opt.optionId;
+                          return ChoiceChip(
+                            label: Text(opt.optionLabel),
+                            selected: active,
+                            onSelected: (_) => onSelectEventOption(
+                              field.customFieldId,
+                              opt.optionId,
+                              opt.optionLabel,
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        if (!pf.requiresEventSelection && entryFields.isNotEmpty) ...[
+          _flowCard(
+            title: 'Flow fields',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: entryFields.map((field) {
+                final val =
+                    customFieldValues[field.customFieldId] ??
+                    field.optionName ??
+                    '';
+                final readOnly = field.isViewOnly && !field.isDataEntry;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: field.options.isNotEmpty && !readOnly
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${field.customFieldName}${field.isMandatory ? ' *' : ''}',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF1E293B),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: field.options.map((opt) {
+                                final active = val == opt.optionLabel;
+                                return ChoiceChip(
+                                  label: Text(opt.optionLabel),
+                                  selected: active,
+                                  onSelected: (_) => onCustomFieldChanged(
+                                    field.customFieldId,
+                                    opt.optionLabel,
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ],
+                        )
+                      : TextFormField(
+                          initialValue: val,
+                          readOnly: readOnly,
+                          onChanged: (v) =>
+                              onCustomFieldChanged(field.customFieldId, v),
+                          decoration: InputDecoration(
+                            labelText:
+                                '${field.customFieldName}${field.isMandatory ? ' *' : ''}',
+                            filled: true,
+                            fillColor: const Color(0xFFF8FAFC),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide.none,
+                            ),
+                          ),
+                        ),
+                );
+              }).toList(),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (!pf.requiresEventSelection && pf.documents.isNotEmpty) ...[
+          _flowCard(
+            title: 'Documents',
+            child: Column(
+              children: pf.documents.map((doc) {
+                final hasFile =
+                    doc.documentPath != null && doc.documentPath!.isNotEmpty;
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      Icon(
+                        hasFile
+                            ? CupertinoIcons.doc_checkmark_fill
+                            : CupertinoIcons.doc,
+                        size: 16,
+                        color: hasFile
+                            ? const Color(0xFF15803D)
+                            : const Color(0xFF64748B),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${doc.documentName}${doc.isMandatory ? ' *' : ''}',
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF1E293B),
+                          ),
+                        ),
+                      ),
+                      Text(
+                        hasFile
+                            ? (doc.uploadedFileName ?? 'Uploaded')
+                            : (doc.isMandatory ? 'Required' : 'Optional'),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: hasFile
+                              ? const Color(0xFF15803D)
+                              : (doc.isMandatory
+                                    ? const Color(0xFFDC2626)
+                                    : const Color(0xFF64748B)),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (!pf.requiresEventSelection && pf.nextTasks.isNotEmpty)
+          _flowCard(
+            title: 'Next tasks',
+            child: Column(
+              children: pf.nextTasks.map((nt) {
+                final meta = [
+                  if (nt.branchName?.isNotEmpty == true) nt.branchName!,
+                  if (nt.departmentName?.isNotEmpty == true) nt.departmentName!,
+                  if (nt.showUser && nt.userName?.isNotEmpty == true)
+                    nt.userName!,
+                ].join(' • ');
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        CupertinoIcons.arrow_turn_down_right,
+                        size: 15,
+                        color: Color(0xFF2563EB),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              nt.taskName,
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF1E293B),
+                              ),
+                            ),
+                            if (meta.isNotEmpty)
+                              Text(
+                                meta,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _flowCard({required String title, required Widget child}) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE5EAF2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+          const SizedBox(height: 10),
+          child,
+        ],
       ),
     );
   }

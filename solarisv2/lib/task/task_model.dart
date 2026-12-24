@@ -15,6 +15,8 @@ class TaskItem {
     this.toUserId,
     required this.toUserName,
     required this.enquiryFor,
+    this.enquiryForIds = const [],
+    this.processFlowString,
   });
 
   final int id;
@@ -30,6 +32,8 @@ class TaskItem {
   final int? toUserId;
   final String toUserName;
   final List<String> enquiryFor;
+  final List<int> enquiryForIds;
+  final String? processFlowString;
 
   factory TaskItem.fromJson(Map<String, dynamic> json) {
     final id = ((json['taskId'] ?? json['id']) as num?)?.toInt() ?? 0;
@@ -55,6 +59,18 @@ class TaskItem {
             .toList()
         : const <String>[];
 
+    final rawEnquiryIds = json['enquiryForId'];
+    final enquiryForIds = rawEnquiryIds is List
+        ? rawEnquiryIds
+            .map((e) => int.tryParse(e.toString()) ?? 0)
+            .where((e) => e > 0)
+            .toList()
+        : (rawEnquiryIds is num && rawEnquiryIds.toInt() > 0)
+        ? [rawEnquiryIds.toInt()]
+        : const <int>[];
+
+    final rawFlowStr = json['processFlowString']?.toString().trim();
+
     return TaskItem(
       id: id,
       leadId: leadId,
@@ -69,6 +85,10 @@ class TaskItem {
       toUserId: (json['toUserId'] as num?)?.toInt(),
       toUserName: (json['toUserName'] ?? '').toString().trim(),
       enquiryFor: enquiryFor,
+      enquiryForIds: enquiryForIds,
+      processFlowString: (rawFlowStr != null && rawFlowStr.isNotEmpty)
+          ? rawFlowStr
+          : null,
     );
   }
 
