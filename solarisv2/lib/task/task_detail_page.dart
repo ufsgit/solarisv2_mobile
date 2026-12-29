@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../theme/app_theme.dart';
 import '../theme/responsive.dart';
+import '../widgets/calendar_dropdown.dart';
 import '../widgets/tactile_scale.dart';
 import 'task_detail_model.dart';
 import 'task_detail_viewmodel.dart';
@@ -36,8 +37,8 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
   static const Color _saveIdleText = Color(0xFF1E446D);
 
   late final TaskDetailViewModel _viewModel;
-  late final TextEditingController _commentsController;
   final TextEditingController _remarksController = TextEditingController();
+  bool _isNextDateCalendarOpen = false;
 
   @override
   void initState() {
@@ -46,14 +47,10 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
       task: widget.task,
       taskViewModel: widget.taskViewModel,
     );
-    _commentsController = TextEditingController(
-      text: _viewModel.initialComments,
-    );
   }
 
   @override
   void dispose() {
-    _commentsController.dispose();
     _remarksController.dispose();
     _viewModel.dispose();
     super.dispose();
@@ -209,6 +206,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
                           extraStatusCount: _viewModel.extraStatusCount,
                           onStatusSelected: (option) {
                             HapticFeedback.selectionClick();
+                            setState(() => _isNextDateCalendarOpen = false);
                             _viewModel.selectStatus(option);
                           },
                           onToggleMore: () {
@@ -216,15 +214,52 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
                             _viewModel.toggleShowAllStatuses();
                           },
                         ),
+                        if (_viewModel.isLoadingStatusRule) ...[
+                          const SizedBox(height: 12),
+                          const Row(
+                            children: [
+                              CupertinoActivityIndicator(radius: 8),
+                              SizedBox(width: 8),
+                              Text(
+                                'Checking status rules...',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                        if (_viewModel.showNextDate) ...[
+                          const SizedBox(height: 16),
+                          _NextDateCard(
+                            selectedDate: _viewModel.nextFollowUpDate,
+                            isCalendarOpen: _isNextDateCalendarOpen,
+                            onToggleCalendar: () => setState(
+                              () => _isNextDateCalendarOpen =
+                                  !_isNextDateCalendarOpen,
+                            ),
+                            onDateSelected: (date) {
+                              setState(() => _isNextDateCalendarOpen = false);
+                              _viewModel.setNextFollowUpDate(date);
+                            },
+                          ),
+                        ],
                         if (_viewModel.isLoadingFlow ||
                             _viewModel.processFlow != null) ...[
                           const SizedBox(height: 16),
                           _ProcessFlowSection(
                             isLoading: _viewModel.isLoadingFlow,
                             processFlow: _viewModel.processFlow,
+                            customFields: _viewModel.customFields,
+                            documents: _viewModel.effectiveDocuments,
+                            nextTasks: _viewModel.effectiveNextTasks,
                             selectedEventOptions:
                                 _viewModel.selectedEventOptions,
                             customFieldValues: _viewModel.customFieldValues,
+                            usersForDepartment: _viewModel.usersForDepartment,
+                            isLoadingUsersForDepartment:
+                                _viewModel.isLoadingUsersForDepartment,
                             onSelectEventOption: (fieldId, optId, label) {
                               HapticFeedback.selectionClick();
                               _viewModel.selectEventOption(
@@ -234,20 +269,32 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
                               );
                             },
                             onCustomFieldChanged: _viewModel.setCustomFieldValue,
+                            onPickDocument: _viewModel.pickProcessFlowDocument,
+                            onViewDocument: (doc) {
+                              ScaffoldMessenger.of(context)
+                                ..hideCurrentSnackBar()
+                                ..showSnackBar(
+                                  SnackBar(
+                                    behavior: SnackBarBehavior.floating,
+                                    content: Text(
+                                      doc.uploadedFileName ??
+                                          doc.documentPath ??
+                                          doc.documentName,
+                                    ),
+                                  ),
+                                );
+                            },
+                            onSelectNextTaskUser:
+                                _viewModel.selectNextTaskUser,
                           ),
                         ],
-                        const SizedBox(height: 20),
-                        _CommentsCard(
-                          expanded: _viewModel.showCommentsSection,
-                          commentsController: _commentsController,
-                          remarksController: _remarksController,
-                          onToggleExpanded: () {
-                            HapticFeedback.selectionClick();
-                            _viewModel.toggleCommentsSection();
-                          },
-                          onCommentsChanged: _viewModel.setComments,
-                          onRemarksChanged: _viewModel.setRemarks,
-                        ),
+                        if (_viewModel.showRemarkField) ...[
+                          const SizedBox(height: 16),
+                          _RemarkCard(
+                            remarksController: _remarksController,
+                            onRemarksChanged: _viewModel.setRemarks,
+                          ),
+                        ],
                         if (_viewModel.errorMessage != null) ...[
                           const SizedBox(height: 12),
                           Text(
@@ -564,23 +611,40 @@ class _ProcessFlowSection extends StatelessWidget {
   const _ProcessFlowSection({
     required this.isLoading,
     required this.processFlow,
+    required this.customFields,
+    required this.documents,
+    required this.nextTasks,
     required this.selectedEventOptions,
     required this.customFieldValues,
+    required this.usersForDepartment,
+    required this.isLoadingUsersForDepartment,
     required this.onSelectEventOption,
     required this.onCustomFieldChanged,
+    required this.onPickDocument,
+    required this.onViewDocument,
+    required this.onSelectNextTaskUser,
   });
 
   final bool isLoading;
   final TaskProcessFlowResponse? processFlow;
+  final List<ProcessFlowCustomField> customFields;
+  final List<ProcessFlowDocument> documents;
+  final List<ProcessFlowNextTask> nextTasks;
   final Map<int, int> selectedEventOptions;
   final Map<int, String> customFieldValues;
+  final List<TaskDropdownOption> Function(int? departmentId) usersForDepartment;
+  final bool Function(int? departmentId) isLoadingUsersForDepartment;
   final void Function(int fieldId, int optionId, String label)
   onSelectEventOption;
   final void Function(int fieldId, String value) onCustomFieldChanged;
+  final ValueChanged<ProcessFlowDocument> onPickDocument;
+  final ValueChanged<ProcessFlowDocument> onViewDocument;
+  final void Function(int flowTaskId, TaskDropdownOption user)
+  onSelectNextTaskUser;
 
   @override
   Widget build(BuildContext context) {
-    if (isLoading) {
+    if (isLoading && processFlow == null) {
       return Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
@@ -608,177 +672,194 @@ class _ProcessFlowSection extends StatelessWidget {
     final pf = processFlow;
     if (pf == null) return const SizedBox.shrink();
 
-    final eventFields = pf.customFields
-        .where((f) => f.isEvent && f.options.isNotEmpty)
-        .toList();
-    final entryFields = pf.customFields
+    // Hide fields where both isViewOnly == false and isDataEntry == false.
+    final visibleFields = customFields
         .where((f) => f.isDataEntry || f.isViewOnly)
-        .toList();
+        .toList(growable: false);
 
-    if (eventFields.isEmpty &&
-        entryFields.isEmpty &&
-        pf.documents.isEmpty &&
-        pf.nextTasks.isEmpty) {
-      return const SizedBox.shrink();
+    if (visibleFields.isEmpty && documents.isEmpty && nextTasks.isEmpty) {
+      if (!isLoading) return const SizedBox.shrink();
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: Center(child: CupertinoActivityIndicator(radius: 9)),
+      );
     }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (pf.requiresEventSelection && eventFields.isNotEmpty)
-          _flowCard(
-            title: 'Select event option',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: eventFields.map((field) {
-                final selectedId = selectedEventOptions[field.customFieldId];
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${field.customFieldName}${field.isMandatory ? ' *' : ''}',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF1E293B),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: field.options.map((opt) {
-                          final active = selectedId == opt.optionId;
-                          return ChoiceChip(
-                            label: Text(opt.optionLabel),
-                            selected: active,
-                            onSelected: (_) => onSelectEventOption(
-                              field.customFieldId,
-                              opt.optionId,
-                              opt.optionLabel,
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
+        if (isLoading)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: Row(
+              children: [
+                CupertinoActivityIndicator(radius: 8),
+                SizedBox(width: 8),
+                Text(
+                  'Updating process flow...',
+                  style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                ),
+              ],
             ),
           ),
-        if (!pf.requiresEventSelection && entryFields.isNotEmpty) ...[
+        if (visibleFields.isNotEmpty) ...[
           _flowCard(
-            title: 'Flow fields',
+            title: 'Custom fields',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: entryFields.map((field) {
-                final val =
-                    customFieldValues[field.customFieldId] ??
-                    field.optionName ??
-                    '';
-                final readOnly = field.isViewOnly && !field.isDataEntry;
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: field.options.isNotEmpty && !readOnly
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${field.customFieldName}${field.isMandatory ? ' *' : ''}',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF1E293B),
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: field.options.map((opt) {
-                                final active = val == opt.optionLabel;
-                                return ChoiceChip(
-                                  label: Text(opt.optionLabel),
-                                  selected: active,
-                                  onSelected: (_) => onCustomFieldChanged(
-                                    field.customFieldId,
-                                    opt.optionLabel,
-                                  ),
-                                );
-                              }).toList(),
-                            ),
-                          ],
-                        )
-                      : TextFormField(
-                          initialValue: val,
-                          readOnly: readOnly,
-                          onChanged: (v) =>
-                              onCustomFieldChanged(field.customFieldId, v),
-                          decoration: InputDecoration(
-                            labelText:
-                                '${field.customFieldName}${field.isMandatory ? ' *' : ''}',
-                            filled: true,
-                            fillColor: const Color(0xFFF8FAFC),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide.none,
+              children: visibleFields.map((field) {
+                if (field.isViewOnly && !field.isDataEntry) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          field.customFieldName,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 11,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: Text(
+                            field.readOnlyDisplayValue,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF1E293B),
                             ),
                           ),
                         ),
-                );
-              }).toList(),
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-        if (!pf.requiresEventSelection && pf.documents.isNotEmpty) ...[
-          _flowCard(
-            title: 'Documents',
-            child: Column(
-              children: pf.documents.map((doc) {
-                final hasFile =
-                    doc.documentPath != null && doc.documentPath!.isNotEmpty;
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: [
-                      Icon(
-                        hasFile
-                            ? CupertinoIcons.doc_checkmark_fill
-                            : CupertinoIcons.doc,
-                        size: 16,
-                        color: hasFile
-                            ? const Color(0xFF15803D)
-                            : const Color(0xFF64748B),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '${doc.documentName}${doc.isMandatory ? ' *' : ''}',
+                      ],
+                    ),
+                  );
+                }
+
+                // isDataEntry == true
+                final val = customFieldValues[field.customFieldId] ?? '';
+                if (field.options.isNotEmpty) {
+                  final selectedOptId = selectedEventOptions[field.customFieldId];
+                  final dropdownVal = field.isEvent
+                      ? selectedOptId
+                      : field.options
+                            .where((o) => o.optionLabel == val)
+                            .map((o) => o.optionId)
+                            .firstOrNull;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${field.customFieldName}${field.isMandatory ? ' *' : ''}',
                           style: const TextStyle(
-                            fontSize: 13.5,
+                            fontSize: 13,
                             fontWeight: FontWeight.w600,
                             color: Color(0xFF1E293B),
                           ),
                         ),
-                      ),
-                      Text(
-                        hasFile
-                            ? (doc.uploadedFileName ?? 'Uploaded')
-                            : (doc.isMandatory ? 'Required' : 'Optional'),
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: hasFile
-                              ? const Color(0xFF15803D)
-                              : (doc.isMandatory
-                                    ? const Color(0xFFDC2626)
-                                    : const Color(0xFF64748B)),
+                        const SizedBox(height: 6),
+                        DropdownButtonFormField<int>(
+                          key: ValueKey('cf_${field.customFieldId}_$dropdownVal'),
+                          initialValue: field.options.any(
+                            (o) => o.optionId == dropdownVal,
+                          )
+                              ? dropdownVal
+                              : null,
+                          isExpanded: true,
+                          hint: Text('Select ${field.customFieldName}'),
+                          decoration: InputDecoration(
+                            filled: true,
+                            fillColor: const Color(0xFFF8FAFC),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 11,
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: const BorderSide(
+                                color: Color(0xFFE2E8F0),
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: const BorderSide(
+                                color: Color(0xFF2E6A9E),
+                              ),
+                            ),
+                          ),
+                          items: field.options
+                              .map(
+                                (opt) => DropdownMenuItem<int>(
+                                  value: opt.optionId,
+                                  child: Text(opt.optionLabel),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (optionId) {
+                            if (optionId == null) return;
+                            final opt = field.options.firstWhere(
+                              (o) => o.optionId == optionId,
+                            );
+                            if (field.isEvent) {
+                              onSelectEventOption(
+                                field.customFieldId,
+                                opt.optionId,
+                                opt.optionLabel,
+                              );
+                            } else {
+                              onCustomFieldChanged(
+                                field.customFieldId,
+                                opt.optionLabel,
+                              );
+                            }
+                          },
                         ),
+                      ],
+                    ),
+                  );
+                }
+
+                final isNumber = field.customFieldType.contains('number') ||
+                    field.customFieldType.contains('int') ||
+                    field.customFieldType.contains('decimal');
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: TextFormField(
+                    key: ValueKey('cf_text_${field.customFieldId}'),
+                    initialValue: val,
+                    keyboardType: isNumber
+                        ? TextInputType.number
+                        : TextInputType.text,
+                    onChanged: (v) =>
+                        onCustomFieldChanged(field.customFieldId, v),
+                    decoration: InputDecoration(
+                      labelText:
+                          '${field.customFieldName}${field.isMandatory ? ' *' : ''}',
+                      filled: true,
+                      fillColor: const Color(0xFFF8FAFC),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
                       ),
-                    ],
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: Color(0xFF2E6A9E)),
+                      ),
+                    ),
                   ),
                 );
               }).toList(),
@@ -786,25 +867,23 @@ class _ProcessFlowSection extends StatelessWidget {
           ),
           const SizedBox(height: 12),
         ],
-        if (!pf.requiresEventSelection && pf.nextTasks.isNotEmpty)
+        if (documents.isNotEmpty) ...[
           _flowCard(
-            title: 'Next tasks',
+            title: 'Documents',
             child: Column(
-              children: pf.nextTasks.map((nt) {
-                final meta = [
-                  if (nt.branchName?.isNotEmpty == true) nt.branchName!,
-                  if (nt.departmentName?.isNotEmpty == true) nt.departmentName!,
-                  if (nt.showUser && nt.userName?.isNotEmpty == true)
-                    nt.userName!,
-                ].join(' • ');
+              children: documents.map((doc) {
                 return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Row(
                     children: [
-                      const Icon(
-                        CupertinoIcons.arrow_turn_down_right,
-                        size: 15,
-                        color: Color(0xFF2563EB),
+                      Icon(
+                        doc.hasFile
+                            ? CupertinoIcons.doc_checkmark_fill
+                            : CupertinoIcons.doc,
+                        size: 18,
+                        color: doc.hasFile
+                            ? const Color(0xFF15803D)
+                            : const Color(0xFF64748B),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -812,24 +891,178 @@ class _ProcessFlowSection extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              nt.taskName,
+                              '${doc.documentName}${doc.isMandatory ? ' *' : ''}',
                               style: const TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w600,
                                 color: Color(0xFF1E293B),
                               ),
                             ),
-                            if (meta.isNotEmpty)
+                            Text(
+                              doc.hasFile
+                                  ? (doc.uploadedFileName ?? 'Uploaded')
+                                  : (doc.isView ? 'No file' : (doc.isMandatory ? 'Required' : 'Optional')),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: doc.hasFile
+                                    ? const Color(0xFF15803D)
+                                    : (doc.isMandatory
+                                          ? const Color(0xFFDC2626)
+                                          : const Color(0xFF64748B)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (doc.isView && doc.hasFile)
+                        TextButton(
+                          onPressed: () => onViewDocument(doc),
+                          child: const Text('View'),
+                        ),
+                      if (doc.isSelect)
+                        OutlinedButton(
+                          onPressed: () => onPickDocument(doc),
+                          style: OutlinedButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                          ),
+                          child: Text(doc.hasFile ? 'Replace' : 'Upload'),
+                        ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (nextTasks.isNotEmpty)
+          _flowCard(
+            title: 'Next tasks',
+            child: Column(
+              children: nextTasks.map((nt) {
+                final meta = [
+                  if (nt.companyName?.isNotEmpty == true) nt.companyName!,
+                  if (nt.branchName?.isNotEmpty == true) nt.branchName!,
+                  if (nt.departmentName?.isNotEmpty == true) nt.departmentName!,
+                ].join(' • ');
+                final deptUsers = usersForDepartment(nt.departmentId);
+                final loadingUsers = isLoadingUsersForDepartment(
+                  nt.departmentId,
+                );
+                final showPicker = nt.showUser &&
+                    (nt.userId == null || nt.userId! <= 0);
+                final showAssignedName = nt.showUser &&
+                    !showPicker &&
+                    nt.userName?.isNotEmpty == true;
+
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            CupertinoIcons.arrow_turn_down_right,
+                            size: 15,
+                            color: Color(0xFF2563EB),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  nt.taskName,
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFF1E293B),
+                                  ),
+                                ),
+                                if (meta.isNotEmpty)
+                                  Text(
+                                    meta,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Color(0xFF64748B),
+                                    ),
+                                  ),
+                                if (showAssignedName)
+                                  Text(
+                                    'Assigned to: ${nt.userName!}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF2563EB),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (showPicker) ...[
+                        const SizedBox(height: 8),
+                        if (loadingUsers)
+                          const Row(
+                            children: [
+                              CupertinoActivityIndicator(radius: 7),
+                              SizedBox(width: 8),
                               Text(
-                                meta,
-                                style: const TextStyle(
+                                'Loading users...',
+                                style: TextStyle(
                                   fontSize: 12,
                                   color: Color(0xFF64748B),
                                 ),
                               ),
-                          ],
-                        ),
-                      ),
+                            ],
+                          )
+                        else
+                          DropdownButtonFormField<int>(
+                            isExpanded: true,
+                            hint: const Text('Assign User'),
+                            decoration: InputDecoration(
+                              filled: true,
+                              fillColor: const Color(0xFFF8FAFC),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: const BorderSide(
+                                  color: Color(0xFFE2E8F0),
+                                ),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: const BorderSide(
+                                  color: Color(0xFF2E6A9E),
+                                ),
+                              ),
+                            ),
+                            items: deptUsers
+                                .map(
+                                  (u) => DropdownMenuItem<int>(
+                                    value: u.id,
+                                    child: Text(u.label),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (userId) {
+                              if (userId == null) return;
+                              final user = deptUsers.firstWhere(
+                                (u) => u.id == userId,
+                              );
+                              onSelectNextTaskUser(nt.flowTaskId, user);
+                            },
+                          ),
+                      ],
                     ],
                   ),
                 );
@@ -954,21 +1187,117 @@ class _DashedRRectPainter extends CustomPainter {
   }
 }
 
-class _CommentsCard extends StatelessWidget {
-  const _CommentsCard({
-    required this.expanded,
-    required this.commentsController,
+class _NextDateCard extends StatelessWidget {
+  const _NextDateCard({
+    required this.selectedDate,
+    required this.isCalendarOpen,
+    required this.onToggleCalendar,
+    required this.onDateSelected,
+  });
+
+  final DateTime? selectedDate;
+  final bool isCalendarOpen;
+  final VoidCallback onToggleCalendar;
+  final ValueChanged<DateTime> onDateSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.all(Responsive.r(16, min: 14, max: 20)),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE6EDF5)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Next follow-up date',
+            style: TextStyle(
+              fontSize: Responsive.sp(14.5, min: 13.5, max: 16),
+              fontWeight: FontWeight.w700,
+              color: const Color(0xFF2E6A9E),
+            ),
+          ),
+          const SizedBox(height: 12),
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: onToggleCalendar,
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isCalendarOpen
+                      ? const Color(0xFF2E6A9E)
+                      : const Color(0xFFE2E8F0),
+                  width: isCalendarOpen ? 1.3 : 1,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      formatDateDmy(
+                        selectedDate,
+                        fallback: 'Select next date',
+                      ),
+                      style: TextStyle(
+                        fontSize: Responsive.sp(14, min: 13, max: 15),
+                        fontWeight: selectedDate == null
+                            ? FontWeight.w400
+                            : FontWeight.w600,
+                        color: selectedDate == null
+                            ? const Color(0xFF94A3B8)
+                            : AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    CupertinoIcons.calendar,
+                    size: 18,
+                    color: isCalendarOpen
+                        ? const Color(0xFF2E6A9E)
+                        : const Color(0xFF64748B),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          InlineCalendarDropdown(
+            expanded: isCalendarOpen,
+            initialDate: selectedDate ?? now,
+            firstDate: DateTime(now.year - 1),
+            lastDate: DateTime(now.year + 5),
+            onDateSelected: onDateSelected,
+            onCancel: onToggleCalendar,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RemarkCard extends StatelessWidget {
+  const _RemarkCard({
     required this.remarksController,
-    required this.onToggleExpanded,
-    required this.onCommentsChanged,
     required this.onRemarksChanged,
   });
 
-  final bool expanded;
-  final TextEditingController commentsController;
   final TextEditingController remarksController;
-  final VoidCallback onToggleExpanded;
-  final ValueChanged<String> onCommentsChanged;
   final ValueChanged<String> onRemarksChanged;
 
   @override
@@ -988,70 +1317,11 @@ class _CommentsCard extends StatelessWidget {
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Comments & remarks',
-                style: TextStyle(
-                  fontSize: Responsive.sp(14.5, min: 13.5, max: 16),
-                  fontWeight: FontWeight.w700,
-                  color: const Color(0xFF2E6A9E),
-                ),
-              ),
-              InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: onToggleExpanded,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 2,
-                  ),
-                  child: Text(
-                    expanded ? 'Hide' : 'Show',
-                    style: TextStyle(
-                      fontSize: Responsive.sp(13, min: 12, max: 14),
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFF2E6A9E),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          AnimatedCrossFade(
-            duration: const Duration(milliseconds: 220),
-            firstCurve: Curves.easeOutCubic,
-            secondCurve: Curves.easeInCubic,
-            crossFadeState:
-                expanded ? CrossFadeState.showFirst : CrossFadeState.showSecond,
-            firstChild: Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _LabeledTextArea(
-                    label: 'Comments',
-                    hint: 'Enter notes here...',
-                    controller: commentsController,
-                    onChanged: onCommentsChanged,
-                  ),
-                  const SizedBox(height: 16),
-                  _LabeledTextArea(
-                    label: 'Remarks / Feedback',
-                    hint: 'Enter remarks here...',
-                    controller: remarksController,
-                    onChanged: onRemarksChanged,
-                  ),
-                ],
-              ),
-            ),
-            secondChild: const SizedBox.shrink(),
-          ),
-        ],
+      child: _LabeledTextArea(
+        label: 'Remarks / Feedback',
+        hint: 'Enter remarks here...',
+        controller: remarksController,
+        onChanged: onRemarksChanged,
       ),
     );
   }

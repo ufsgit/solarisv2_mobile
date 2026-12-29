@@ -48,22 +48,74 @@ class LeadItem {
 
   factory LeadItem.fromJson(Map<String, dynamic> json) {
     return LeadItem(
-      id: (json['id'] as num?)?.toInt() ?? 0,
-      leadCode: (json['leadCode'] ?? '').toString(),
-      leadName: (json['leadName'] ?? '').toString(),
-      countryCode: (json['countryCode'] ?? '').toString(),
-      phone: (json['phone'] ?? '').toString(),
-      enquiryFor: (json['enquiryFor'] ?? '').toString(),
-      statusName: (json['statusName'] ?? '').toString().trim(),
-      isFollow: json['isFollow'] == true,
-      colorHex: (json['color'] ?? '').toString(),
-      priority: (json['priority'] ?? '').toString(),
-      assignedTo: (json['assignedTo'] ?? '').toString(),
-      followUpDate: (json['followUpDate'] ?? '').toString(),
-      dateAdded: (json['dateAdded'] ?? '').toString(),
-      createdAt: (json['createdAt'] ?? '').toString(),
+      id: _parseInt(json['id'] ?? json['leadId'] ?? json['lead_id']),
+      leadCode: _firstNonEmpty([json['leadCode'], json['lead_code']]),
+      leadName: _resolveLeadName(json),
+      countryCode: _firstNonEmpty([json['countryCode'], json['country_code']]),
+      phone: _firstNonEmpty([json['phone'], json['mobile'], json['phoneNumber']]),
+      enquiryFor: (json['enquiryFor'] ?? json['enquiry_for'] ?? '').toString(),
+      statusName: (json['statusName'] ?? json['status_name'] ?? '')
+          .toString()
+          .trim(),
+      isFollow: json['isFollow'] == true || json['is_follow'] == true,
+      colorHex: (json['color'] ?? json['statusColor'] ?? '').toString(),
+      priority: (json['priority'] ?? json['priorityName'] ?? '').toString(),
+      assignedTo: (json['assignedTo'] ?? json['assigned_to'] ?? '').toString(),
+      followUpDate:
+          (json['followUpDate'] ?? json['follow_up_date'] ?? '').toString(),
+      dateAdded: (json['dateAdded'] ?? json['date_added'] ?? '').toString(),
+      createdAt: (json['createdAt'] ?? json['created_at'] ?? '').toString(),
     );
   }
+}
+
+String _firstNonEmpty(List<dynamic> candidates) {
+  for (final value in candidates) {
+    if (value == null) continue;
+    final text = value.toString().trim();
+    if (text.isNotEmpty) return text;
+  }
+  return '';
+}
+
+String _resolveLeadName(Map<String, dynamic> json) {
+  final direct = _firstNonEmpty([
+    json['leadName'],
+    json['lead_name'],
+    json['LeadName'],
+    json['customerName'],
+    json['customer_name'],
+    json['clientName'],
+    json['client_name'],
+    json['fullName'],
+    json['full_name'],
+    json['contactName'],
+    json['contact_name'],
+    json['name'],
+  ]);
+  if (direct.isNotEmpty) return direct;
+
+  final firstName = _firstNonEmpty([json['firstName'], json['first_name']]);
+  final lastName = _firstNonEmpty([json['lastName'], json['last_name']]);
+  final combined = '$firstName $lastName'.trim();
+  if (combined.isNotEmpty) return combined;
+
+  // Check common nested lead/customer objects if returned by the API.
+  for (final nestedKey in const ['lead', 'customer', 'client']) {
+    final nested = json[nestedKey];
+    if (nested is Map<String, dynamic>) {
+      final nestedName = _resolveLeadName(nested);
+      if (nestedName.isNotEmpty) return nestedName;
+    }
+  }
+
+  return '';
+}
+
+int _parseInt(dynamic value, [int fallback = 0]) {
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value.trim()) ?? fallback;
+  return fallback;
 }
 
 class LeadsPagination {
@@ -83,10 +135,10 @@ class LeadsPagination {
 
   factory LeadsPagination.fromJson(Map<String, dynamic> json) {
     return LeadsPagination(
-      page: (json['page'] as num?)?.toInt() ?? 1,
-      limit: (json['limit'] as num?)?.toInt() ?? 10,
-      total: (json['total'] as num?)?.toInt() ?? 0,
-      totalPages: (json['totalPages'] as num?)?.toInt() ?? 1,
+      page: _parseInt(json['page'], 1),
+      limit: _parseInt(json['limit'], 10),
+      total: _parseInt(json['total']),
+      totalPages: _parseInt(json['totalPages'], 1),
     );
   }
 }

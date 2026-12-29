@@ -63,3 +63,46 @@ class TaskHistoryEntry {
   final String subtitle;
   final Color color;
 }
+
+/// Rule flags fetched from `GET /api/web/status/:statusId` when a status is tapped.
+class TaskStatusRule {
+  const TaskStatusRule({
+    required this.statusId,
+    required this.statusName,
+    required this.isFollow,
+    required this.isRemark,
+    this.colorHex,
+  });
+
+  final int statusId;
+  final String statusName;
+  final bool isFollow;
+  final bool isRemark;
+  final String? colorHex;
+
+  static bool _parseBool(dynamic value) {
+    if (value is bool) return value;
+    if (value is num) return value != 0;
+    final text = value?.toString().trim().toLowerCase() ?? '';
+    return text == 'true' || text == '1';
+  }
+
+  factory TaskStatusRule.fromJson(Map<String, dynamic> json) {
+    final data = json['data'] is Map<String, dynamic>
+        ? json['data'] as Map<String, dynamic>
+        : json;
+
+    final rawId = data['statusId'] ?? data['id'];
+    final id = rawId is num
+        ? rawId.toInt()
+        : int.tryParse(rawId?.toString() ?? '') ?? 0;
+
+    return TaskStatusRule(
+      statusId: id,
+      statusName: (data['statusName'] ?? data['name'] ?? '').toString().trim(),
+      isFollow: _parseBool(data['isFollow'] ?? data['is_follow']),
+      isRemark: _parseBool(data['isRemark'] ?? data['is_remark']),
+      colorHex: data['color']?.toString().trim(),
+    );
+  }
+}

@@ -541,7 +541,11 @@ class _PressableLeadCard extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            item.leadName,
+                            item.leadName.isNotEmpty
+                                ? item.leadName
+                                : (item.leadCode.isNotEmpty
+                                      ? item.leadCode
+                                      : 'Unnamed Lead'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(

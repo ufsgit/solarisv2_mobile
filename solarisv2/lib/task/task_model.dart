@@ -17,6 +17,7 @@ class TaskItem {
     required this.enquiryFor,
     this.enquiryForIds = const [],
     this.processFlowString,
+    this.isFollowUp = false,
   });
 
   final int id;
@@ -34,6 +35,7 @@ class TaskItem {
   final List<String> enquiryFor;
   final List<int> enquiryForIds;
   final String? processFlowString;
+  final bool isFollowUp;
 
   factory TaskItem.fromJson(Map<String, dynamic> json) {
     final id = ((json['taskId'] ?? json['id']) as num?)?.toInt() ?? 0;
@@ -70,6 +72,24 @@ class TaskItem {
         : const <int>[];
 
     final rawFlowStr = json['processFlowString']?.toString().trim();
+    final hasExplicitFollowUp =
+        json.containsKey('isFollowUp') ||
+        json.containsKey('isFollow') ||
+        json.containsKey('is_follow_up') ||
+        json.containsKey('is_follow') ||
+        json.containsKey('followUp');
+    final rawFollowUp =
+        json['isFollowUp'] ??
+        json['isFollow'] ??
+        json['is_follow_up'] ??
+        json['is_follow'] ??
+        json['followUp'];
+    final isFollowUp = hasExplicitFollowUp
+        ? (rawFollowUp == true ||
+              rawFollowUp == 1 ||
+              rawFollowUp?.toString().toLowerCase() == 'true' ||
+              rawFollowUp?.toString() == '1')
+        : statusName.toLowerCase().contains('follow');
 
     return TaskItem(
       id: id,
@@ -89,6 +109,7 @@ class TaskItem {
       processFlowString: (rawFlowStr != null && rawFlowStr.isNotEmpty)
           ? rawFlowStr
           : null,
+      isFollowUp: isFollowUp,
     );
   }
 

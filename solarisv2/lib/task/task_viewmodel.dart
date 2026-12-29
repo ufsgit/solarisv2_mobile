@@ -42,6 +42,7 @@ class TaskViewModel extends ChangeNotifier {
 
   final List<TaskItem> _tasks = [];
   final Map<String, List<TaskDropdownOption>> _dropdownCache = {};
+  final Map<int, List<TaskDropdownOption>> _taskTypeStatusCache = {};
   List<TaskDropdownOption>? _leadOptionsCache;
   bool _isLoading = false;
   bool _isSubmitting = false;
@@ -218,6 +219,32 @@ class TaskViewModel extends ChangeNotifier {
         .toList();
     if (isUnfiltered && result.isNotEmpty) {
       _dropdownCache[type] = result;
+    }
+    return result;
+  }
+
+  /// Fetches statuses configured for a specific [taskTypeId].
+  Future<List<TaskDropdownOption>> fetchTaskTypeStatuses(int taskTypeId) async {
+    if (_taskTypeStatusCache.containsKey(taskTypeId)) {
+      return _taskTypeStatusCache[taskTypeId]!;
+    }
+
+    final uri = Uri.parse(Api.taskTypeStatuses(taskTypeId));
+    final response = await http
+        .get(uri, headers: await _headers())
+        .timeout(const Duration(seconds: 15));
+    if (response.statusCode < 200 || response.statusCode >= 300) return const [];
+
+    final decoded = jsonDecode(response.body);
+    final list = decoded is Map<String, dynamic> && decoded['data'] is List
+        ? (decoded['data'] as List).whereType<Map<String, dynamic>>()
+        : const <Map<String, dynamic>>[];
+    final result = list
+        .map(TaskDropdownOption.fromJson)
+        .where((o) => o.label.isNotEmpty)
+        .toList(growable: false);
+    if (result.isNotEmpty) {
+      _taskTypeStatusCache[taskTypeId] = result;
     }
     return result;
   }

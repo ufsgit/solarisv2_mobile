@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
@@ -13,7 +14,10 @@ import 'task_model.dart';
 import 'task_process_flow_model.dart';
 import 'task_viewmodel.dart';
 
-/// Manages state, status options, process flow, notes, and saving for [TaskDetailPage].
+/// Identifies what triggered the latest `next-task` process flow request.
+enum ProcessFlowSource { taskStatus, customFields }
+
+/// Manages state, status rules, merged process flow, notes, and saving for [TaskDetailPage].
 class TaskDetailViewModel extends ChangeNotifier {
   TaskDetailViewModel({
     required this.task,
@@ -28,6 +32,7 @@ class TaskDetailViewModel extends ChangeNotifier {
   }
 
   static const int collapsedStatusLimit = 5;
+  static const int _maxAutoEventHops = 5;
 
   final TaskItem task;
   final TaskViewModel _taskViewModel;
@@ -36,6 +41,9 @@ class TaskDetailViewModel extends ChangeNotifier {
 
   late List<TaskStatusOption> _statuses;
   TaskStatusOption? _selectedStatus;
+  TaskStatusRule? _selectedStatusRule;
+  bool _isLoadingStatusRule = false;
+  DateTime? _nextFollowUpDate;
   bool _showAllStatuses = false;
   bool _showCommentsSection = true;
   bool _isSaving = false;
@@ -44,12 +52,25 @@ class TaskDetailViewModel extends ChangeNotifier {
   String _comments = '';
   String _remarks = '';
 
+  final Map<int, TaskStatusRule> _statusRuleCache = {};
+
   TaskProcessFlowResponse? _processFlow;
+  final List<ProcessFlowCustomField> _mergedCustomFields = [];
+  final Map<int, String> _selectedEventTokens = {};
   final Map<int, int> _selectedEventOptions = {};
   final Map<int, String> _customFieldValues = {};
+  final Map<int, ProcessFlowDocument> _selectedDocumentOverrides = {};
+  final Map<int, List<TaskDropdownOption>> _departmentUsersCache = {};
+  final Set<int> _loadingDepartmentIds = {};
+  final Map<int, TaskDropdownOption> _selectedNextTaskUsers = {};
 
   List<TaskStatusOption> get statuses => _statuses;
   TaskStatusOption? get selectedStatus => _selectedStatus;
+  TaskStatusRule? get selectedStatusRule => _selectedStatusRule;
+  bool get isLoadingStatusRule => _isLoadingStatusRule;
+  bool get showNextDate => _selectedStatusRule?.isFollow == true;
+  bool get showRemarkField => _selectedStatusRule?.isRemark == true;
+  DateTime? get nextFollowUpDate => _nextFollowUpDate;
   bool get showAllStatuses => _showAllStatuses;
   bool get showCommentsSection => _showCommentsSection;
   bool get isSaving => _isSaving;
@@ -58,10 +79,42 @@ class TaskDetailViewModel extends ChangeNotifier {
   String get initialComments => _initialComments;
 
   TaskProcessFlowResponse? get processFlow => _processFlow;
+  List<ProcessFlowCustomField> get customFields =>
+      List.unmodifiable(_mergedCustomFields);
   Map<int, int> get selectedEventOptions =>
       Map.unmodifiable(_selectedEventOptions);
   Map<int, String> get customFieldValues =>
       Map.unmodifiable(_customFieldValues);
+  Map<int, TaskDropdownOption> get selectedNextTaskUsers =>
+      Map.unmodifiable(_selectedNextTaskUsers);
+
+  List<ProcessFlowDocument> get effectiveDocuments {
+    final docs = _processFlow?.documents ?? const <ProcessFlowDocument>[];
+    return docs
+        .map((doc) => _selectedDocumentOverrides[doc.processFlowDocumentId] ?? doc)
+        .toList(growable: false);
+  }
+
+  List<ProcessFlowNextTask> get effectiveNextTasks {
+    final next = _processFlow?.nextTasks ?? const <ProcessFlowNextTask>[];
+    return next
+        .map((nt) {
+          final picked = _selectedNextTaskUsers[nt.flowTaskId];
+          if (picked == null) return nt;
+          return nt.copyWith(userId: picked.id, userName: picked.label);
+        })
+        .toList(growable: false);
+  }
+
+  List<TaskDropdownOption> usersForDepartment(int? departmentId) {
+    if (departmentId == null || departmentId <= 0) return const [];
+    return _departmentUsersCache[departmentId] ?? const [];
+  }
+
+  bool isLoadingUsersForDepartment(int? departmentId) {
+    if (departmentId == null || departmentId <= 0) return false;
+    return _loadingDepartmentIds.contains(departmentId);
+  }
 
   bool get hasExtraStatuses => _statuses.length > collapsedStatusLimit;
 
@@ -82,10 +135,18 @@ class TaskDetailViewModel extends ChangeNotifier {
         (_selectedStatus?.label ?? '').trim().toLowerCase() !=
         task.statusName.trim().toLowerCase();
     final commentsChanged = _comments.trim() != _initialComments;
-    final remarksChanged = _remarks.trim().isNotEmpty;
+    final remarksChanged = showRemarkField && _remarks.trim().isNotEmpty;
+    final nextDateChanged = showNextDate && _nextFollowUpDate != null;
     final flowChanged =
-        _processFlow?.flow != null || _customFieldValues.isNotEmpty;
-    return statusChanged || commentsChanged || remarksChanged || flowChanged;
+        _processFlow?.flow != null ||
+        _customFieldValues.isNotEmpty ||
+        _selectedDocumentOverrides.isNotEmpty ||
+        _selectedNextTaskUsers.isNotEmpty;
+    return statusChanged ||
+        commentsChanged ||
+        remarksChanged ||
+        nextDateChanged ||
+        flowChanged;
   }
 
   bool get canSave => !_isSaving && _selectedStatus != null && hasChanges;
@@ -126,7 +187,10 @@ class TaskDetailViewModel extends ChangeNotifier {
 
   Future<void> _loadStatuses() async {
     try {
-      final fetched = await _taskViewModel.fetchDropdown('lead_status');
+      final taskTypeId = task.taskTypeId;
+      final fetched = (taskTypeId != null && taskTypeId > 0)
+          ? await _taskViewModel.fetchTaskTypeStatuses(taskTypeId)
+          : await _taskViewModel.fetchDropdown('lead_status');
       if (fetched.isEmpty) return;
 
       final mapped = fetched
@@ -140,12 +204,28 @@ class TaskDetailViewModel extends ChangeNotifier {
           .toList(growable: false);
 
       final previousLabel = _selectedStatus?.label ?? task.statusName;
+      final previousId = _selectedStatus?.id ?? task.taskStatusId;
       _statuses = mapped;
-      _selectedStatus = _matchByLabel(mapped, previousLabel);
+      _selectedStatus =
+          _matchById(mapped, previousId) ??
+          _matchByLabel(mapped, previousLabel);
       notifyListeners();
+
+      final matchedId = _selectedStatus?.id;
+      if (matchedId != null && matchedId > 0) {
+        unawaited(_fetchStatusRule(matchedId));
+      }
     } catch (_) {
-      // Keep default status options silently if dropdown API fails.
+      // Keep default status options silently if status API fails.
     }
+  }
+
+  TaskStatusOption? _matchById(List<TaskStatusOption> list, int? targetId) {
+    if (targetId == null || targetId <= 0) return null;
+    for (final opt in list) {
+      if (opt.id == targetId) return opt;
+    }
+    return null;
   }
 
   TaskStatusOption? _findInitialStatus(List<TaskStatusOption> list) {
@@ -186,41 +266,120 @@ class TaskDetailViewModel extends ChangeNotifier {
     if (status == null) return null;
     final base = _buildBaseFlowString(status);
     if (base == null || base.isEmpty) return null;
-    if (_selectedEventOptions.isEmpty) return base;
+    if (_selectedEventTokens.isEmpty) return base;
 
-    final sortedEntries = _selectedEventOptions.entries.toList()
+    final sortedEntries = _selectedEventTokens.entries.toList()
       ..sort((a, b) => a.key.compareTo(b.key));
-    final suffix = sortedEntries
-        .map((e) => '${e.key}[${e.value}]')
-        .join('-');
+    final suffix = sortedEntries.map((e) => '${e.key}[${e.value}]').join('-');
     return '$base-$suffix';
+  }
+
+  void _resetProcessFlowState() {
+    _processFlow = null;
+    _mergedCustomFields.clear();
+    _selectedEventTokens.clear();
+    _selectedEventOptions.clear();
+    _customFieldValues.clear();
+    _selectedDocumentOverrides.clear();
+    _selectedNextTaskUsers.clear();
   }
 
   void selectStatus(TaskStatusOption option) {
     if (_selectedStatus?.label.toLowerCase() == option.label.toLowerCase()) {
       _selectedStatus = null;
-      _processFlow = null;
-      _selectedEventOptions.clear();
-      _customFieldValues.clear();
+      _selectedStatusRule = null;
+      _nextFollowUpDate = null;
+      _resetProcessFlowState();
     } else {
       _selectedStatus = option;
-      _processFlow = null;
-      _selectedEventOptions.clear();
-      _customFieldValues.clear();
-      unawaited(_fetchNextTaskFlow());
+      _selectedStatusRule = option.id != null
+          ? _statusRuleCache[option.id!]
+          : null;
+      _nextFollowUpDate = null;
+      _resetProcessFlowState();
+      if (option.id != null && option.id! > 0) {
+        unawaited(_fetchStatusRule(option.id!));
+      }
+      unawaited(_fetchNextTaskFlow(source: ProcessFlowSource.taskStatus));
     }
     _errorMessage = null;
     notifyListeners();
   }
 
+  void setNextFollowUpDate(DateTime value) {
+    _nextFollowUpDate = value;
+    _errorMessage = null;
+    notifyListeners();
+  }
+
+  Future<void> _fetchStatusRule(int statusId) async {
+    if (_statusRuleCache.containsKey(statusId)) {
+      if (_selectedStatus?.id == statusId) {
+        _selectedStatusRule = _statusRuleCache[statusId];
+        notifyListeners();
+      }
+      return;
+    }
+
+    _isLoadingStatusRule = true;
+    notifyListeners();
+
+    try {
+      final token = await _tokenStorage.getToken();
+      final response = await http
+          .get(
+            Uri.parse(Api.statusRuleById(statusId)),
+            headers: {
+              'Accept': 'application/json',
+              if (token != null && token.isNotEmpty)
+                'Authorization': 'Bearer $token',
+            },
+          )
+          .timeout(const Duration(seconds: 15));
+
+      if (response.statusCode < 200 || response.statusCode >= 300) return;
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map<String, dynamic>) return;
+
+      final rule = TaskStatusRule.fromJson(decoded);
+      _statusRuleCache[statusId] = rule;
+      if (_selectedStatus?.id == statusId) {
+        _selectedStatusRule = rule;
+        if (!rule.isFollow) {
+          _nextFollowUpDate = null;
+        }
+      }
+    } catch (_) {
+      // Keep status selectable even if rule lookup fails.
+    } finally {
+      _isLoadingStatusRule = false;
+      notifyListeners();
+    }
+  }
+
+  /// Handles selecting an `isEvent` option, pruning any fields appended after it.
   void selectEventOption(int customFieldId, int optionId, {String? label}) {
+    final existingIdx = _mergedCustomFields.indexWhere(
+      (f) => f.customFieldId == customFieldId,
+    );
+    if (existingIdx >= 0 && existingIdx < _mergedCustomFields.length - 1) {
+      final removed = _mergedCustomFields.sublist(existingIdx + 1);
+      _mergedCustomFields.removeRange(existingIdx + 1, _mergedCustomFields.length);
+      for (final field in removed) {
+        _selectedEventTokens.remove(field.customFieldId);
+        _selectedEventOptions.remove(field.customFieldId);
+        _customFieldValues.remove(field.customFieldId);
+      }
+    }
+
     _selectedEventOptions[customFieldId] = optionId;
+    _selectedEventTokens[customFieldId] = '$optionId';
     if (label != null) {
       _customFieldValues[customFieldId] = label;
     }
     _errorMessage = null;
     notifyListeners();
-    unawaited(_fetchNextTaskFlow());
+    unawaited(_fetchNextTaskFlow(source: ProcessFlowSource.customFields));
   }
 
   void setCustomFieldValue(int customFieldId, String value) {
@@ -229,7 +388,84 @@ class TaskDetailViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _fetchNextTaskFlow() async {
+  Future<void> pickProcessFlowDocument(ProcessFlowDocument doc) async {
+    try {
+      final file = await FilePicker.pickFile(
+        dialogTitle: 'Select ${doc.documentName}',
+      );
+      if (file == null) return;
+      final path = (file.path?.isNotEmpty == true) ? file.path! : file.name;
+      _selectedDocumentOverrides[doc.processFlowDocumentId] = doc.copyWith(
+        documentPath: path,
+        uploadedFileName: file.name,
+      );
+      _errorMessage = null;
+      notifyListeners();
+    } catch (_) {
+      _errorMessage = 'Unable to pick document. Please try again.';
+      notifyListeners();
+    }
+  }
+
+  void selectNextTaskUser(int flowTaskId, TaskDropdownOption user) {
+    _selectedNextTaskUsers[flowTaskId] = user;
+    _errorMessage = null;
+    notifyListeners();
+  }
+
+  Future<void> _fetchUsersForDepartment(int departmentId) async {
+    if (departmentId <= 0 ||
+        _departmentUsersCache.containsKey(departmentId) ||
+        _loadingDepartmentIds.contains(departmentId)) {
+      return;
+    }
+
+    _loadingDepartmentIds.add(departmentId);
+    notifyListeners();
+
+    try {
+      final token = await _tokenStorage.getToken();
+      final uri = Uri.parse(Api.dropdown).replace(
+        queryParameters: {
+          'type': 'user',
+          'parentId': departmentId.toString(),
+          'page': '1',
+          'limit': '20',
+        },
+      );
+      final response = await http
+          .get(
+            uri,
+            headers: {
+              'Accept': 'application/json',
+              if (token != null && token.isNotEmpty)
+                'Authorization': 'Bearer $token',
+            },
+          )
+          .timeout(const Duration(seconds: 15));
+
+      if (response.statusCode < 200 || response.statusCode >= 300) return;
+      final decoded = jsonDecode(response.body);
+      final rawList = decoded is Map<String, dynamic> && decoded['data'] is List
+          ? (decoded['data'] as List).whereType<Map<String, dynamic>>()
+          : const <Map<String, dynamic>>[];
+
+      _departmentUsersCache[departmentId] = rawList
+          .map(TaskDropdownOption.fromJson)
+          .where((opt) => opt.id > 0 && opt.label.isNotEmpty)
+          .toList(growable: false);
+    } catch (_) {
+      // Keep dropdown gracefully empty if fetch fails.
+    } finally {
+      _loadingDepartmentIds.remove(departmentId);
+      notifyListeners();
+    }
+  }
+
+  Future<void> _fetchNextTaskFlow({
+    required ProcessFlowSource source,
+    int autoDepth = 0,
+  }) async {
     final flowString = _buildCurrentFlowString();
     if (flowString == null || flowString.isEmpty) return;
 
@@ -256,18 +492,122 @@ class TaskDetailViewModel extends ChangeNotifier {
           )
           .timeout(const Duration(seconds: 15));
 
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        final decoded = jsonDecode(response.body);
-        if (decoded is Map<String, dynamic>) {
-          _processFlow = TaskProcessFlowResponse.fromJson(decoded);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        if (kDebugMode) {
+          debugPrint(
+            '[next-task:${source.name}] $flowString FAILED '
+            '(${response.statusCode}): ${response.body}',
+          );
+        }
+        return;
+      }
+
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map<String, dynamic>) return;
+      final latest = TaskProcessFlowResponse.fromJson(decoded);
+
+      // Merge customFields according to `source`.
+      if (source == ProcessFlowSource.taskStatus) {
+        _mergedCustomFields
+          ..clear()
+          ..addAll(latest.customFields);
+        _customFieldValues.clear();
+        _selectedEventOptions.clear();
+        _selectedEventTokens.clear();
+      } else {
+        final existingIds = _mergedCustomFields
+            .map((f) => f.customFieldId)
+            .toSet();
+        for (final field in latest.customFields) {
+          if (!existingIds.contains(field.customFieldId)) {
+            _mergedCustomFields.add(field);
+            existingIds.add(field.customFieldId);
+          }
         }
       }
-    } catch (_) {
-      // Non-fatal: keep normal status save working if process flow lookup fails.
+
+      // Always overwrite flow, documents, nextTasks, requiresEventSelection.
+      _processFlow = TaskProcessFlowResponse(
+        leadId: latest.leadId,
+        loginUserId: latest.loginUserId,
+        requiresEventSelection: latest.requiresEventSelection,
+        flow: latest.flow,
+        customFields: List.unmodifiable(_mergedCustomFields),
+        documents: latest.documents,
+        nextTasks: latest.nextTasks,
+      );
+
+      // Prefetch users for nextTasks requiring manual user selection.
+      for (final nt in latest.nextTasks) {
+        if (nt.needsUserSelection &&
+            nt.departmentId != null &&
+            nt.departmentId! > 0) {
+          unawaited(_fetchUsersForDepartment(nt.departmentId!));
+        }
+      }
+
+      _logNextTaskDebug(source: source, flowString: flowString, resp: latest);
+
+      // Hidden isEvent auto-trigger check.
+      if (autoDepth < _maxAutoEventHops) {
+        var addedAutoToken = false;
+        for (final field in latest.customFields) {
+          if (field.isEvent && !field.isDataEntry && !field.isViewOnly) {
+            final tokenVal = field.autoEventToken;
+            if (tokenVal == null) continue;
+            final segment = '${field.customFieldId}[$tokenVal]';
+            if (!flowString.contains(segment) &&
+                _selectedEventTokens[field.customFieldId] != tokenVal) {
+              _selectedEventTokens[field.customFieldId] = tokenVal;
+              addedAutoToken = true;
+            }
+          }
+        }
+        if (addedAutoToken) {
+          await _fetchNextTaskFlow(
+            source: ProcessFlowSource.customFields,
+            autoDepth: autoDepth + 1,
+          );
+          return;
+        }
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[next-task:${source.name}] $flowString ERROR: $e');
+      }
     } finally {
       _isLoadingFlow = false;
       notifyListeners();
     }
+  }
+
+  void _logNextTaskDebug({
+    required ProcessFlowSource source,
+    required String flowString,
+    required TaskProcessFlowResponse resp,
+  }) {
+    if (!kDebugMode) return;
+    debugPrint('[next-task:${source.name}] $flowString');
+    debugPrint(
+      '  requiresEventSelection: ${resp.requiresEventSelection} | '
+      'flow: ${resp.flow?.toJson()}',
+    );
+    debugPrint('  customFields (${_mergedCustomFields.length}):');
+    for (final f in _mergedCustomFields) {
+      debugPrint(
+        '    - customFieldId=${f.customFieldId}, name="${f.customFieldName}", '
+        'isViewOnly=${f.isViewOnly}, isEvent=${f.isEvent}, '
+        'isDataEntry=${f.isDataEntry}, isMandatory=${f.isMandatory}, '
+        'optionId=${f.optionId}, optionName="${f.optionName}", '
+        'currentOptionId=${f.currentOptionId}, '
+        'currentValue="${f.currentValue}", '
+        'value="${_customFieldValues[f.customFieldId] ?? ''}"',
+      );
+    }
+    debugPrint('  documents: ${resp.documents.map((d) => d.toJson()).toList()}');
+    debugPrint(
+      '  nextTasks: ${resp.nextTasks.map((t) => t.toJson()).toList()}',
+    );
   }
 
   void toggleShowAllStatuses() {
@@ -294,11 +634,20 @@ class TaskDetailViewModel extends ChangeNotifier {
 
   String _composeDescription() {
     final notes = _comments.trim();
-    final remarks = _remarks.trim();
+    final remarks = showRemarkField ? _remarks.trim() : '';
     if (notes.isEmpty && remarks.isEmpty) return task.description;
     if (remarks.isEmpty) return notes;
     if (notes.isEmpty) return 'Remarks: $remarks';
     return '$notes\nRemarks: $remarks';
+  }
+
+  String? _formatNextFollowUpDateYmd() {
+    final dt = _nextFollowUpDate;
+    if (!showNextDate || dt == null) return null;
+    final y = dt.year.toString().padLeft(4, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
   }
 
   String? _validateProcessFlow() {
@@ -307,7 +656,7 @@ class TaskDetailViewModel extends ChangeNotifier {
     if (pf.requiresEventSelection) {
       return 'Please select an event option to continue.';
     }
-    for (final field in pf.customFields) {
+    for (final field in _mergedCustomFields) {
       if (field.isDataEntry && field.isMandatory) {
         final val = _customFieldValues[field.customFieldId]?.trim() ?? '';
         if (val.isEmpty) {
@@ -315,11 +664,9 @@ class TaskDetailViewModel extends ChangeNotifier {
         }
       }
     }
-    for (final doc in pf.documents) {
-      if (doc.isSelect && doc.isMandatory) {
-        if (doc.documentPath == null || doc.documentPath!.trim().isEmpty) {
-          return '${doc.documentName} document is required.';
-        }
+    for (final doc in effectiveDocuments) {
+      if (doc.isSelect && doc.isMandatory && !doc.hasFile) {
+        return '${doc.documentName} document is required.';
       }
     }
     return null;
@@ -348,14 +695,17 @@ class TaskDetailViewModel extends ChangeNotifier {
       final flow = _processFlow?.flow;
       if (flow != null) {
         final token = await _tokenStorage.getToken();
-        final updates = _processFlow!.customFields
+        final updates = _mergedCustomFields
             .where((f) => f.isDataEntry)
-            .map((f) => {
-                  'customFieldId': f.customFieldId,
-                  'value': _customFieldValues[f.customFieldId] ?? '',
-                })
+            .map(
+              (f) => {
+                'customFieldId': f.customFieldId,
+                'value': _customFieldValues[f.customFieldId] ?? '',
+              },
+            )
             .toList();
 
+        final nextDate = _formatNextFollowUpDateYmd();
         final response = await http
             .post(
               Uri.parse(Api.taskFollowUp(task.id)),
@@ -369,23 +719,28 @@ class TaskDetailViewModel extends ChangeNotifier {
                 'taskStatusId': status.id ?? task.taskStatusId,
                 'taskStatusName': status.label,
                 'description': _composeDescription(),
-                'remarks': _remarks.trim(),
+                if (showRemarkField) 'remark': _remarks.trim(),
+                'nextFollowupDate': ?nextDate,
                 'updateInLeadStatus': flow.updateInLeadStatus,
                 'leadStatusId': flow.leadStatusId,
                 'leadStatusName': flow.leadStatusName,
-                'nextTasks': _processFlow!.nextTasks
-                    .map((t) => t.toJson())
-                    .toList(),
+                'nextTasks': effectiveNextTasks.map((t) => t.toJson()).toList(),
                 'customFieldUpdates': updates,
               }),
             )
             .timeout(const Duration(seconds: 15));
 
         if (response.statusCode < 200 || response.statusCode >= 300) {
-          final decoded = jsonDecode(response.body);
-          _errorMessage =
-              (decoded is Map ? decoded['message'] : null)?.toString() ??
-              'Failed to save task follow-up';
+          String message = 'Failed to save task follow-up';
+          try {
+            final decoded = jsonDecode(response.body);
+            if (decoded is Map && decoded['message'] != null) {
+              message = decoded['message'].toString();
+            }
+          } on FormatException {
+            message = 'Failed to save task follow-up (${response.statusCode})';
+          }
+          _errorMessage = message;
           return false;
         }
         return true;
@@ -398,7 +753,7 @@ class TaskDetailViewModel extends ChangeNotifier {
         taskStatusName: status.label,
         toUserId: task.toUserId,
         toUserName: task.toUserName,
-        taskStartDate: task.taskStartDate,
+        taskStartDate: _formatNextFollowUpDateYmd() ?? task.taskStartDate,
         description: _composeDescription(),
       );
 

@@ -1,34 +1,70 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+
 import '../Home/home_model.dart';
+import '../api/api.dart';
+import '../services/token_storage.dart';
+import '../task/task_model.dart';
 import '../theme/app_theme.dart';
+import '../widgets/calendar_dropdown.dart';
 import 'detailed_page_model.dart';
 
 /// ViewModel managing state and actions for [DetailedPage].
 class DetailedPageViewModel extends ChangeNotifier {
-  DetailedPageViewModel({required this.lead})
-    : _status = lead.statusName.isNotEmpty ? lead.statusName : 'New',
-      _followUpEnabled = lead.isFollow,
-      _priority = lead.priority.isNotEmpty ? lead.priority : 'Medium',
-      _assignedTo = lead.assignedTo.isNotEmpty
-          ? lead.assignedTo
-          : 'Unassigned',
-      _followUpDateTime = DateTime.tryParse(lead.followUpDate);
+  DetailedPageViewModel({
+    required this.lead,
+    LeadDetailTab initialTab = LeadDetailTab.profile,
+    TokenStorage? tokenStorage,
+  }) : _activeTab = initialTab,
+       _tokenStorage = tokenStorage ?? TokenStorage.instance,
+       _status = lead.statusName.isNotEmpty ? lead.statusName : 'lead',
+       _followUpEnabled = lead.isFollow,
+       _priority = lead.priority.isNotEmpty ? lead.priority : 'Medium',
+       _assignedTo = lead.assignedTo.isNotEmpty
+           ? lead.assignedTo
+           : 'Unassigned',
+       _followUpDateTime = DateTime.tryParse(lead.followUpDate) {
+    _documentTypes = List<String>.from(defaultDocumentTypes);
+    _selectedDocumentType = _documentTypes.first;
+    _seedInitialTimeline();
+    _loadTabData(initialTab);
+  }
 
-  final LeadItem lead;
+  static const int maxFileSizeBytes = 16 * 1024 * 1024; // 16 MB
 
-  String _status;
-  bool _followUpEnabled;
-  String _priority;
-  String _assignedTo;
-  DateTime? _followUpDateTime;
-  bool _isSaving = false;
+  static const List<String> supportedExtensions = [
+    'pdf',
+    'doc',
+    'docx',
+    'xls',
+    'xlsx',
+    'csv',
+    'txt',
+    'png',
+    'jpg',
+    'jpeg',
+    'webp',
+    'gif',
+    'mp3',
+    'wav',
+    'm4a',
+    'mp4',
+    'mov',
+    'webm',
+  ];
 
-  String get status => _status;
-  bool get followUpEnabled => _followUpEnabled;
-  String get priority => _priority;
-  String get assignedTo => _assignedTo;
-  DateTime? get followUpDateTime => _followUpDateTime;
-  bool get isSaving => _isSaving;
+  static const List<String> defaultDocumentTypes = [
+    'ID Proof',
+    'Address Proof',
+    'Electricity Bill',
+    'Site Photo',
+    'Quotation',
+    'Agreement',
+    'Other',
+  ];
 
   static const List<String> statusOptions = [
     'New',
@@ -50,6 +86,110 @@ class DetailedPageViewModel extends ChangeNotifier {
     'Shan',
   ];
 
+  final LeadItem lead;
+  final TokenStorage _tokenStorage;
+
+  LeadDetailTab _activeTab;
+  String _status;
+  bool _followUpEnabled;
+  String _priority;
+  String _assignedTo;
+  DateTime? _followUpDateTime;
+  bool _isSaving = false;
+  bool _isDeleting = false;
+
+  late List<String> _documentTypes;
+  late String _selectedDocumentType;
+  PickedDocumentFile? _selectedFile;
+  bool _isUploadingDocument = false;
+  String? _documentError;
+  final List<LeadDocumentItem> _documents = [];
+
+  final List<TaskItem> _leadTasks = [];
+  bool _isLoadingTasks = false;
+  bool _tasksLoaded = false;
+  bool _documentTypesLoaded = false;
+  bool _isLoadingDocumentTypes = false;
+  String _taskSearchQuery = '';
+  LeadTaskFollowUpFilter _taskFollowUpFilter = LeadTaskFollowUpFilter.all;
+
+  final List<LeadTimelineEvent> _timelineEvents = [];
+  final List<LeadChatMessage> _chatMessages = [];
+
+  LeadDetailTab get activeTab => _activeTab;
+  String get status => _status;
+  bool get followUpEnabled => _followUpEnabled;
+  String get priority => _priority;
+  String get assignedTo => _assignedTo;
+  DateTime? get followUpDateTime => _followUpDateTime;
+  bool get isSaving => _isSaving;
+  bool get isDeleting => _isDeleting;
+
+  List<String> get documentTypes => _documentTypes;
+  String get selectedDocumentType => _selectedDocumentType;
+  PickedDocumentFile? get selectedFile => _selectedFile;
+  bool get isUploadingDocument => _isUploadingDocument;
+  String? get documentError => _documentError;
+  List<LeadDocumentItem> get documents => List.unmodifiable(_documents);
+  bool get canUploadDocument =>
+      !_isUploadingDocument &&
+      _selectedFile != null &&
+      _selectedDocumentType.isNotEmpty;
+
+  List<TaskItem> get leadTasks => List.unmodifiable(_leadTasks);
+  bool get isLoadingTasks => _isLoadingTasks;
+  int get taskCount => _leadTasks.length;
+  String get taskSearchQuery => _taskSearchQuery;
+  LeadTaskFollowUpFilter get taskFollowUpFilter => _taskFollowUpFilter;
+  int get followUpTaskCount => _leadTasks.where((t) => t.isFollowUp).length;
+  int get notFollowUpTaskCount =>
+      _leadTasks.where((t) => !t.isFollowUp).length;
+
+  List<TaskItem> get filteredLeadTasks {
+    final query = _taskSearchQuery.trim().toLowerCase();
+    return _leadTasks
+        .where((task) {
+          final matchesFilter = switch (_taskFollowUpFilter) {
+            LeadTaskFollowUpFilter.all => true,
+            LeadTaskFollowUpFilter.followUp => task.isFollowUp,
+            LeadTaskFollowUpFilter.notFollowUp => !task.isFollowUp,
+          };
+          final matchesQuery =
+              query.isEmpty ||
+              task.toUserName.toLowerCase().contains(query) ||
+              task.statusName.toLowerCase().contains(query);
+          return matchesFilter && matchesQuery;
+        })
+        .toList(growable: false);
+  }
+
+  void setTaskSearchQuery(String query) {
+    if (_taskSearchQuery == query) return;
+    _taskSearchQuery = query;
+    notifyListeners();
+  }
+
+  void setTaskFollowUpFilter(LeadTaskFollowUpFilter filter) {
+    if (_taskFollowUpFilter == filter) return;
+    _taskFollowUpFilter = filter;
+    notifyListeners();
+  }
+
+  List<LeadTimelineEvent> get timelineEvents =>
+      List.unmodifiable(_timelineEvents);
+  List<LeadChatMessage> get chatMessages => List.unmodifiable(_chatMessages);
+
+  String get displayName =>
+      lead.leadName.trim().isNotEmpty ? lead.leadName.trim() : 'Unnamed Lead';
+
+  String get avatarInitial {
+    final name = displayName;
+    return name.isNotEmpty ? name[0].toUpperCase() : '?';
+  }
+
+  String get badgeLabel =>
+      lead.statusName.trim().isNotEmpty ? lead.statusName.trim() : 'lead';
+
   Color get statusColor =>
       _status == lead.statusName ? lead.statusColor : AppColors.primary;
 
@@ -64,9 +204,44 @@ class DetailedPageViewModel extends ChangeNotifier {
     }
   }
 
+  void selectTab(LeadDetailTab tab) {
+    if (_activeTab == tab) return;
+    _activeTab = tab;
+    notifyListeners();
+    _loadTabData(tab);
+  }
+
+  /// Lazily triggers API calls only for the tab the user actually opens.
+  void _loadTabData(LeadDetailTab tab) {
+    switch (tab) {
+      case LeadDetailTab.documents:
+        if (!_documentTypesLoaded) {
+          _loadDocumentTypes();
+        }
+      case LeadDetailTab.tasks:
+        if (!_tasksLoaded) {
+          loadLeadTasks();
+        }
+      case LeadDetailTab.profile:
+      case LeadDetailTab.timeline:
+      case LeadDetailTab.chat:
+        break;
+    }
+  }
+
   void setStatus(String value) {
     if (_status == value) return;
     _status = value;
+    _timelineEvents.insert(
+      0,
+      LeadTimelineEvent(
+        title: 'Status changed to $value',
+        subtitle: 'Updated on lead detail page',
+        timestampLabel: _formatTimeNow(),
+        icon: Icons.flag_outlined,
+        color: AppColors.primary,
+      ),
+    );
     notifyListeners();
   }
 
@@ -93,10 +268,155 @@ class DetailedPageViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setDocumentType(String value) {
+    if (_selectedDocumentType == value) return;
+    _selectedDocumentType = value;
+    _documentError = null;
+    notifyListeners();
+  }
+
+  Future<void> pickDocument() async {
+    _documentError = null;
+    notifyListeners();
+
+    try {
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: supportedExtensions,
+        dialogTitle: 'Select document',
+      );
+      if (file == null) return;
+
+      final ext = (file.extension ?? '').trim().toLowerCase();
+      if (ext.isNotEmpty && !supportedExtensions.contains(ext)) {
+        _documentError = '.$ext files are not supported.';
+        notifyListeners();
+        return;
+      }
+
+      final size = file.lengthSync() ?? await file.length() ?? 0;
+      if (size > maxFileSizeBytes) {
+        _documentError = 'File exceeds the 16 MB limit.';
+        notifyListeners();
+        return;
+      }
+
+      _selectedFile = PickedDocumentFile(
+        name: file.name,
+        extension: ext,
+        sizeBytes: size,
+        path: file.path,
+      );
+      notifyListeners();
+    } catch (_) {
+      _documentError = 'Unable to open file picker. Please try again.';
+      notifyListeners();
+    }
+  }
+
+  void clearSelectedFile() {
+    _selectedFile = null;
+    _documentError = null;
+    notifyListeners();
+  }
+
+  /// Stores the selected document in the lead's document list and logs it on Timeline.
+  Future<String?> uploadDocument({required String customName}) async {
+    final file = _selectedFile;
+    if (file == null) {
+      _documentError = 'Please choose a file first.';
+      notifyListeners();
+      return _documentError;
+    }
+
+    _isUploadingDocument = true;
+    _documentError = null;
+    notifyListeners();
+
+    try {
+      await Future<void>.delayed(const Duration(milliseconds: 450));
+
+      final trimmedName = customName.trim();
+      final doc = LeadDocumentItem(
+        id: DateTime.now().microsecondsSinceEpoch.toString(),
+        name: trimmedName.isNotEmpty ? trimmedName : file.name,
+        fileName: file.name,
+        documentType: _selectedDocumentType,
+        fileExtension: file.extension,
+        sizeBytes: file.sizeBytes,
+        uploadedAt: DateTime.now(),
+        localPath: file.path,
+      );
+
+      _documents.insert(0, doc);
+      _selectedFile = null;
+      _timelineEvents.insert(
+        0,
+        LeadTimelineEvent(
+          title: 'Document uploaded: ${doc.name}',
+          subtitle: '${doc.documentType} • ${doc.formattedSize}',
+          timestampLabel: _formatTimeNow(),
+          icon: Icons.upload_file_outlined,
+          color: const Color(0xFFC25219),
+        ),
+      );
+      return null;
+    } finally {
+      _isUploadingDocument = false;
+      notifyListeners();
+    }
+  }
+
+  void removeDocument(String id) {
+    _documents.removeWhere((doc) => doc.id == id);
+    notifyListeners();
+  }
+
+  void sendChatMessage(String rawText) {
+    final text = rawText.trim();
+    if (text.isEmpty) return;
+
+    final now = DateTime.now();
+    _chatMessages.add(
+      LeadChatMessage(
+        id: now.microsecondsSinceEpoch.toString(),
+        sender: 'You',
+        text: text,
+        timestamp: now,
+        isMine: true,
+      ),
+    );
+    _timelineEvents.insert(
+      0,
+      LeadTimelineEvent(
+        title: 'Note added',
+        subtitle: text,
+        timestampLabel: _formatTimeNow(),
+        icon: Icons.chat_bubble_outline_rounded,
+        color: const Color(0xFF0D9488),
+      ),
+    );
+    notifyListeners();
+  }
+
   Future<DetailedPageModel> saveFollowUp({required String remark}) async {
     _isSaving = true;
     notifyListeners();
     try {
+      final trimmedRemark = remark.trim();
+      if (trimmedRemark.isNotEmpty) {
+        _timelineEvents.insert(
+          0,
+          LeadTimelineEvent(
+            title: 'Follow-up saved',
+            subtitle: trimmedRemark,
+            timestampLabel: _formatTimeNow(),
+            icon: Icons.event_available_outlined,
+            color: const Color(0xFFD97706),
+          ),
+        );
+      }
+
       return DetailedPageModel(
         leadId: lead.id,
         leadCode: lead.leadCode,
@@ -108,11 +428,184 @@ class DetailedPageViewModel extends ChangeNotifier {
         priority: _priority,
         assignedTo: _assignedTo,
         followUpDateTime: _followUpEnabled ? _followUpDateTime : null,
-        remark: remark.trim(),
+        remark: trimmedRemark,
       );
     } finally {
       _isSaving = false;
       notifyListeners();
     }
+  }
+
+  Future<String?> deleteLead() async {
+    _isDeleting = true;
+    notifyListeners();
+    try {
+      final token = await _tokenStorage.getToken();
+      final response = await http
+          .delete(
+            Uri.parse('${Api.add_lead}/${lead.id}'),
+            headers: {
+              'Accept': 'application/json',
+              if (token != null && token.isNotEmpty)
+                'Authorization': 'Bearer $token',
+            },
+          )
+          .timeout(const Duration(seconds: 15));
+
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return null;
+      }
+
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map<String, dynamic>) {
+          return decoded['message']?.toString() ??
+              decoded['error']?.toString() ??
+              'Failed to delete lead (${response.statusCode})';
+        }
+      } on FormatException {
+        // Ignore HTML/non-JSON body.
+      }
+      return 'Failed to delete lead (${response.statusCode})';
+    } catch (_) {
+      return 'Unable to delete lead. Please try again.';
+    } finally {
+      _isDeleting = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> loadLeadTasks({bool force = false}) async {
+    if (_isLoadingTasks || lead.id <= 0) return;
+    if (_tasksLoaded && !force) return;
+    _isLoadingTasks = true;
+    notifyListeners();
+
+    try {
+      final token = await _tokenStorage.getToken();
+      final response = await http
+          .get(
+            Uri.parse(Api.task),
+            headers: {
+              'Accept': 'application/json',
+              if (token != null && token.isNotEmpty)
+                'Authorization': 'Bearer $token',
+            },
+          )
+          .timeout(const Duration(seconds: 15));
+
+      if (response.statusCode < 200 || response.statusCode >= 300) return;
+      final decoded = jsonDecode(response.body);
+      final rawList = decoded is Map<String, dynamic> && decoded['data'] is List
+          ? (decoded['data'] as List).whereType<Map<String, dynamic>>()
+          : decoded is List
+          ? decoded.whereType<Map<String, dynamic>>()
+          : const <Map<String, dynamic>>[];
+
+      final matched = rawList
+          .map(TaskItem.fromJson)
+          .where((task) => task.leadId == lead.id)
+          .toList();
+
+      _leadTasks
+        ..clear()
+        ..addAll(matched);
+      _tasksLoaded = true;
+    } catch (_) {
+      // Keep tasks empty silently if unavailable.
+    } finally {
+      _isLoadingTasks = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _loadDocumentTypes() async {
+    if (_isLoadingDocumentTypes || _documentTypesLoaded) return;
+    _isLoadingDocumentTypes = true;
+    try {
+      final token = await _tokenStorage.getToken();
+      final uri = Uri.parse(Api.dropdown).replace(
+        queryParameters: {'type': 'document_type', 'limit': '50'},
+      );
+      final response = await http
+          .get(
+            uri,
+            headers: {
+              'Accept': 'application/json',
+              if (token != null && token.isNotEmpty)
+                'Authorization': 'Bearer $token',
+            },
+          )
+          .timeout(const Duration(seconds: 10));
+
+      if (response.statusCode < 200 || response.statusCode >= 300) return;
+      _documentTypesLoaded = true;
+      final decoded = jsonDecode(response.body);
+      final list = decoded is Map<String, dynamic> && decoded['data'] is List
+          ? (decoded['data'] as List).whereType<Map<String, dynamic>>()
+          : const <Map<String, dynamic>>[];
+
+      final names = list
+          .map((item) => (item['label'] ?? item['name'] ?? '').toString().trim())
+          .where((name) => name.isNotEmpty)
+          .toList();
+
+      if (names.isEmpty) return;
+      _documentTypes = names;
+      if (!_documentTypes.contains(_selectedDocumentType)) {
+        _selectedDocumentType = _documentTypes.first;
+      }
+      notifyListeners();
+    } catch (_) {
+      // Keep default document types silently when endpoint is absent.
+    } finally {
+      _isLoadingDocumentTypes = false;
+    }
+  }
+
+  void _seedInitialTimeline() {
+    if (lead.dateAdded.trim().isNotEmpty) {
+      _timelineEvents.add(
+        LeadTimelineEvent(
+          title: 'Lead created',
+          subtitle: displayName,
+          timestampLabel: formatDateDmyFromString(lead.dateAdded),
+          icon: Icons.person_add_alt_1_outlined,
+          color: AppColors.primary,
+        ),
+      );
+    }
+    if (lead.assignedTo.trim().isNotEmpty) {
+      _timelineEvents.add(
+        LeadTimelineEvent(
+          title: 'Assigned to ${lead.assignedTo}',
+          subtitle: 'Owner updated',
+          timestampLabel: lead.dateAdded.trim().isNotEmpty
+              ? formatDateDmyFromString(lead.dateAdded)
+              : 'Initial',
+          icon: Icons.badge_outlined,
+          color: const Color(0xFF4F46E5),
+        ),
+      );
+    }
+    if (lead.followUpDate.trim().isNotEmpty) {
+      _timelineEvents.add(
+        LeadTimelineEvent(
+          title: 'Follow-up scheduled',
+          subtitle: formatDateDmyFromString(lead.followUpDate),
+          timestampLabel: 'Upcoming',
+          icon: Icons.calendar_today_outlined,
+          color: const Color(0xFFD97706),
+        ),
+      );
+    }
+  }
+
+  String _formatTimeNow() {
+    final now = DateTime.now();
+    final hour = now.hour % 12 == 0 ? 12 : now.hour % 12;
+    final minute = now.minute.toString().padLeft(2, '0');
+    final period = now.hour >= 12 ? 'PM' : 'AM';
+    return '$hour:$minute $period';
   }
 }

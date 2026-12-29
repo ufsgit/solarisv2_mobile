@@ -128,45 +128,59 @@ class HomeViewModel extends ChangeNotifier {
         return;
       }
 
-      final decoded = response.body.trim().isNotEmpty
-          ? jsonDecode(response.body)
-          : null;
-
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        if (decoded is Map<String, dynamic>) {
-          final rawList = decoded['data'];
-          final items = rawList is List
-              ? rawList
-                  .whereType<Map<String, dynamic>>()
-                  .map(LeadItem.fromJson)
-                  .toList()
-              : <LeadItem>[];
-
-          final rawPagination = decoded['pagination'];
-          if (rawPagination is Map<String, dynamic>) {
-            _pagination = LeadsPagination.fromJson(rawPagination);
-          } else {
-            _pagination = LeadsPagination(
-              page: page,
-              limit: _pageLimit,
-              total: items.length,
-              totalPages: page,
-            );
-          }
-
-          if (replace) {
-            _leads
-              ..clear()
-              ..addAll(items);
-          } else {
-            _leads.addAll(items);
-          }
-          _errorMessage = null;
-          return;
+      dynamic decoded;
+      if (response.body.trim().isNotEmpty) {
+        try {
+          decoded = jsonDecode(response.body);
+        } on FormatException {
+          decoded = null;
         }
       }
 
-      String message = 'Failed to load leads (${response.statusCode})';
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        if (decoded == null) {
+          _errorMessage = 'Invalid response from server.';
+          return;
+        }
+
+        final items = _extractLeadItems(decoded);
+        if (kDebugMode &&
+            items.isNotEmpty &&
+            items.every((item) => item.leadName.isEmpty)) {
+          debugPrint('Leads API returned empty leadName. Payload: $decoded');
+        }
+        final rawPagination = _extractPagination(decoded);
+        if (rawPagination != null) {
+          _pagination = LeadsPagination.fromJson(rawPagination);
+        } else {
+          _pagination = LeadsPagination(
+            page: page,
+            limit: _pageLimit,
+            total: items.length,
+            totalPages: items.length < _pageLimit ? page : page + 1,
+          );
+        }
+
+        if (replace) {
+          _leads
+            ..clear()
+            ..addAll(items);
+        } else {
+          _leads.addAll(items);
+        }
+        _errorMessage = null;
+        return;
+      }
+
+      if (kDebugMode) {
+        debugPrint(
+          'Leads API failed: ${response.statusCode} $uri -> ${response.body}',
+        );
+      }
+
+      String message = response.statusCode == 401
+          ? 'Session expired. Please log in again.'
+          : 'Failed to load leads (${response.statusCode})';
       if (decoded is Map<String, dynamic>) {
         message =
             decoded['message']?.toString() ??
@@ -180,8 +194,51 @@ class HomeViewModel extends ChangeNotifier {
       _errorMessage = 'No internet connection.';
     } on FormatException {
       _errorMessage = 'Invalid response from server.';
-    } catch (_) {
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('Leads API unexpected error: $e');
+      }
       _errorMessage = 'Unable to load leads. Please try again.';
     }
+  }
+
+  List<LeadItem> _extractLeadItems(dynamic decoded) {
+    List<dynamic> rawList = const [];
+    if (decoded is List) {
+      rawList = decoded;
+    } else if (decoded is Map<String, dynamic>) {
+      final data = decoded['data'];
+      if (data is List) {
+        rawList = data;
+      } else if (data is Map<String, dynamic>) {
+        if (data['leads'] is List) {
+          rawList = data['leads'] as List;
+        } else if (data['items'] is List) {
+          rawList = data['items'] as List;
+        } else if (data['data'] is List) {
+          rawList = data['data'] as List;
+        }
+      } else if (decoded['leads'] is List) {
+        rawList = decoded['leads'] as List;
+      }
+    }
+
+    return rawList
+        .whereType<Map<String, dynamic>>()
+        .map(LeadItem.fromJson)
+        .toList();
+  }
+
+  Map<String, dynamic>? _extractPagination(dynamic decoded) {
+    if (decoded is! Map<String, dynamic>) return null;
+    if (decoded['pagination'] is Map<String, dynamic>) {
+      return decoded['pagination'] as Map<String, dynamic>;
+    }
+    final data = decoded['data'];
+    if (data is Map<String, dynamic> &&
+        data['pagination'] is Map<String, dynamic>) {
+      return data['pagination'] as Map<String, dynamic>;
+    }
+    return null;
   }
 }
