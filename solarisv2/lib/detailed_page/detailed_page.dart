@@ -2,7 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../Home/home_model.dart';
+import '../home/home_model.dart';
 import '../task/task_detail_page.dart';
 import '../task/task_model.dart';
 import '../task/task_viewmodel.dart';
@@ -301,19 +301,19 @@ class _DetailedPageState extends State<DetailedPage> {
           onCopyPhone: _copyPhone,
           onPickStatus: () => _showOptionSheet(
             title: 'Select Status',
-            options: DetailedPageViewModel.statusOptions,
+            options: _viewModel.statusOptions,
             current: _viewModel.status,
             onSelected: _viewModel.setStatus,
           ),
           onPickPriority: () => _showOptionSheet(
             title: 'Select Priority',
-            options: DetailedPageViewModel.priorityOptions,
+            options: _viewModel.priorityOptions,
             current: _viewModel.priority,
             onSelected: _viewModel.setPriority,
           ),
           onPickAssignee: () => _showOptionSheet(
             title: 'Assign To',
-            options: DetailedPageViewModel.assignedToOptions,
+            options: _viewModel.assignedToOptions,
             current: _viewModel.assignedTo,
             onSelected: _viewModel.setAssignedTo,
           ),

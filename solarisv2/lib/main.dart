@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'company_code/company_code_page.dart';
+import 'services/session_manager.dart';
 import 'services/token_storage.dart';
 import 'theme/app_theme.dart';
 import 'theme/responsive.dart';
@@ -20,6 +21,7 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: appNavigatorKey,
       title: 'Solaris',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,

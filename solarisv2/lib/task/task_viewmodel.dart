@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../api/api.dart';
+import '../services/session_manager.dart';
 import '../services/token_storage.dart';
 import 'task_model.dart';
 
@@ -26,10 +27,12 @@ class TaskDropdownOption {
 }
 
 class TaskViewModel extends ChangeNotifier {
-  TaskViewModel({TokenStorage? tokenStorage})
-    : _tokenStorage = tokenStorage ?? TokenStorage.instance;
+  TaskViewModel({TokenStorage? tokenStorage, http.Client? client})
+    : _tokenStorage = tokenStorage ?? TokenStorage.instance,
+      _client = client ?? http.Client();
 
   final TokenStorage _tokenStorage;
+  final http.Client _client;
 
   static const List<String> _fallbackStatuses = [
     'All',
@@ -150,10 +153,13 @@ class TaskViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final response = await http
+      final response = await _client
           .get(Uri.parse(Api.task), headers: await _headers())
           .timeout(const Duration(seconds: 15));
 
+      if (response.statusCode == 401) {
+        unawaited(SessionManager.handleUnauthorized());
+      }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw HttpException('Failed to load tasks (${response.statusCode})');
       }
@@ -204,7 +210,7 @@ class TaskViewModel extends ChangeNotifier {
         if (!isUnfiltered) 'search': search.trim(),
       },
     );
-    final response = await http
+    final response = await _client
         .get(uri, headers: await _headers())
         .timeout(const Duration(seconds: 15));
     if (response.statusCode < 200 || response.statusCode >= 300) return const [];
@@ -230,7 +236,7 @@ class TaskViewModel extends ChangeNotifier {
     }
 
     final uri = Uri.parse(Api.taskTypeStatuses(taskTypeId));
-    final response = await http
+    final response = await _client
         .get(uri, headers: await _headers())
         .timeout(const Duration(seconds: 15));
     if (response.statusCode < 200 || response.statusCode >= 300) return const [];
@@ -262,7 +268,7 @@ class TaskViewModel extends ChangeNotifier {
         if (!isUnfiltered) 'search': search.trim(),
       },
     );
-    final response = await http
+    final response = await _client
         .get(uri, headers: await _headers())
         .timeout(const Duration(seconds: 15));
     if (response.statusCode < 200 || response.statusCode >= 300) return const [];
@@ -314,7 +320,7 @@ class TaskViewModel extends ChangeNotifier {
     _isSubmitting = true;
     notifyListeners();
     try {
-      final response = await http
+      final response = await _client
           .post(
             Uri.parse(Api.task),
             headers: await _headers(),
@@ -342,6 +348,9 @@ class TaskViewModel extends ChangeNotifier {
           .timeout(const Duration(seconds: 15));
 
       final decoded = jsonDecode(response.body);
+      if (response.statusCode == 401) {
+        unawaited(SessionManager.handleUnauthorized());
+      }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         return (decoded is Map ? decoded['message'] : null)?.toString() ??
             'Failed to create task';
@@ -375,7 +384,7 @@ class TaskViewModel extends ChangeNotifier {
     _isSubmitting = true;
     notifyListeners();
     try {
-      final response = await http
+      final response = await _client
           .put(
             Uri.parse('${Api.task}/$taskId'),
             headers: await _headers(),
@@ -395,6 +404,9 @@ class TaskViewModel extends ChangeNotifier {
           .timeout(const Duration(seconds: 15));
 
       final decoded = jsonDecode(response.body);
+      if (response.statusCode == 401) {
+        unawaited(SessionManager.handleUnauthorized());
+      }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         return (decoded is Map ? decoded['message'] : null)?.toString() ??
             'Failed to update task';
@@ -420,9 +432,12 @@ class TaskViewModel extends ChangeNotifier {
     _isSubmitting = true;
     notifyListeners();
     try {
-      final response = await http
+      final response = await _client
           .delete(Uri.parse('${Api.task}/$taskId'), headers: await _headers())
           .timeout(const Duration(seconds: 15));
+      if (response.statusCode == 401) {
+        unawaited(SessionManager.handleUnauthorized());
+      }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final decoded = jsonDecode(response.body);
         return (decoded is Map ? decoded['message'] : null)?.toString() ??

@@ -5,9 +5,9 @@ import 'package:flutter/services.dart';
 
 import '../theme/app_theme.dart';
 import '../theme/responsive.dart';
+import '../widgets/solaris_app_bar.dart';
 import 'dashboard_model.dart';
 import 'dashboard_viewmodel.dart';
-import 'widgets/dashboard_header.dart';
 import 'widgets/dashboard_stat_card.dart';
 import 'widgets/dashboard_tab_bar.dart';
 
@@ -135,87 +135,91 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   Widget build(BuildContext context) {
     final hPad = Responsive.w(0.048, min: 16, max: 24);
+    final headerHPad = Responsive.w(0.028, min: 10, max: 14);
     final gridSpacing = Responsive.w(0.038, min: 12, max: 18);
     // Reserve space below the grid for AppShell's floating bottom bar and FAB.
     final bottomInset =
         Responsive.h(0.016, min: 10, max: 18) +
         Responsive.r(108, min: 96, max: 120);
 
-    return ColoredBox(
-      color: AppColors.background,
-      child: ListenableBuilder(
-        listenable: _viewModel,
-        builder: (context, _) {
-          final stats = _viewModel.stats;
-          final totalCount = _viewModel.totalCount;
+    return Container(
+      color: AppColors.surface,
+      child: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            SolarisAppBar(
+              title: 'Dashboard',
+              horizontalPadding: headerHPad,
+            ),
+            Expanded(
+              child: ColoredBox(
+                color: AppColors.background,
+                child: ListenableBuilder(
+                  listenable: _viewModel,
+                  builder: (context, _) {
+                    final stats = _viewModel.stats;
+                    final totalCount = _viewModel.totalCount;
 
-          return RefreshIndicator(
-            color: AppColors.primary,
-            onRefresh: _viewModel.refresh,
-            child: SingleChildScrollView(
-              physics: const AlwaysScrollableScrollPhysics(
-                parent: BouncingScrollPhysics(),
-              ),
-              padding: EdgeInsets.fromLTRB(
-                hPad,
-                Responsive.h(0.018, min: 12, max: 22),
-                hPad,
-                bottomInset,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  DashboardHeader(
-                    eyebrow: 'Solaris',
-                    title: 'Dashboard',
-                    user: _viewModel.user,
-                    onUserTap: () {
-                      ScaffoldMessenger.of(context)
-                        ..hideCurrentSnackBar()
-                        ..showSnackBar(
-                          SnackBar(
-                            behavior: SnackBarBehavior.floating,
-                            content: Text(
-                              'Signed in as ${_viewModel.user.name}',
+                    return RefreshIndicator(
+                      color: AppColors.primary,
+                      onRefresh: _viewModel.refresh,
+                      child: SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: BouncingScrollPhysics(),
+                        ),
+                        padding: EdgeInsets.fromLTRB(
+                          hPad,
+                          Responsive.h(0.018, min: 12, max: 18),
+                          hPad,
+                          bottomInset,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            DashboardTabBar(
+                              tabs: _viewModel.tabs,
+                              selectedTab: _viewModel.selectedTab,
+                              onTabSelected: _viewModel.selectTab,
+                              onFilterTap: _showFilterSheet,
+                              hasActiveFilter: _viewModel.hasActiveFilter,
                             ),
-                          ),
-                        );
-                    },
-                  ),
-                  SizedBox(height: Responsive.h(0.026, min: 18, max: 26)),
-                  DashboardTabBar(
-                    tabs: _viewModel.tabs,
-                    selectedTab: _viewModel.selectedTab,
-                    onTabSelected: _viewModel.selectTab,
-                    onFilterTap: _showFilterSheet,
-                    hasActiveFilter: _viewModel.hasActiveFilter,
-                  ),
-                  SizedBox(height: Responsive.h(0.028, min: 20, max: 28)),
-                  GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: stats.length,
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      crossAxisSpacing: gridSpacing,
-                      mainAxisSpacing: gridSpacing,
-                      childAspectRatio: 0.80,
-                    ),
-                    itemBuilder: (context, index) {
-                      final item = stats[index];
-                      return DashboardStatCard(
-                        key: ValueKey('${_viewModel.selectedTab.name}_${item.id}'),
-                        item: item,
-                        totalCount: totalCount,
-                        onTap: () => _onStatCardTap(item, totalCount),
-                      );
-                    },
-                  ),
-                ],
+                            SizedBox(
+                              height: Responsive.h(0.024, min: 16, max: 24),
+                            ),
+                            GridView.builder(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              itemCount: stats.length,
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: 2,
+                                    crossAxisSpacing: gridSpacing,
+                                    mainAxisSpacing: gridSpacing,
+                                    childAspectRatio: 0.80,
+                                  ),
+                              itemBuilder: (context, index) {
+                                final item = stats[index];
+                                return DashboardStatCard(
+                                  key: ValueKey(
+                                    '${_viewModel.selectedTab.name}_${item.id}',
+                                  ),
+                                  item: item,
+                                  totalCount: totalCount,
+                                  onTap: () => _onStatCardTap(item, totalCount),
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
             ),
-          );
-        },
+          ],
+        ),
       ),
     );
   }

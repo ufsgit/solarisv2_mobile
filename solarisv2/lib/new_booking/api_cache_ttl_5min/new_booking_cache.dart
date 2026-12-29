@@ -80,4 +80,18 @@ class NewBookingCache {
       // Best-effort persistence (e.g. WebCrypto unavailable on non-HTTPS LAN).
     }
   }
+
+  Future<void> clear() async {
+    _memory.clear();
+    try {
+      final all = await _storage.readAll();
+      for (final key in all.keys) {
+        if (key.startsWith('nb_v1_')) {
+          await _storage.delete(key: key);
+        }
+      }
+    } catch (_) {
+      // Best-effort cleanup.
+    }
+  }
 }

@@ -4,8 +4,9 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
-import '../Home/home_model.dart';
+import '../home/home_model.dart';
 import '../api/api.dart';
+import '../new_booking/api_cache_ttl_5min/new_booking_cache.dart';
 import '../services/token_storage.dart';
 import '../task/task_model.dart';
 import '../theme/app_theme.dart';
@@ -31,6 +32,7 @@ class DetailedPageViewModel extends ChangeNotifier {
     _selectedDocumentType = _documentTypes.first;
     _seedInitialTimeline();
     _loadTabData(initialTab);
+    _loadDropdownOptions();
   }
 
   static const int maxFileSizeBytes = 16 * 1024 * 1024; // 16 MB
@@ -66,7 +68,7 @@ class DetailedPageViewModel extends ChangeNotifier {
     'Other',
   ];
 
-  static const List<String> statusOptions = [
+  List<String> _statusOptions = const [
     'New',
     'Contacted',
     'Follow-up',
@@ -76,15 +78,82 @@ class DetailedPageViewModel extends ChangeNotifier {
     'Completed',
   ];
 
-  static const List<String> priorityOptions = ['High', 'Medium', 'Low'];
+  List<String> _priorityOptions = const ['High', 'Medium', 'Low'];
 
-  static const List<String> assignedToOptions = [
-    'Admin User',
-    'Coordinator Officer 1',
-    'Sudheesh A.S',
-    'Rehim',
-    'Shan',
-  ];
+  List<String> _assignedToOptions = const [];
+
+  List<String> get statusOptions => _statusOptions;
+  List<String> get priorityOptions => _priorityOptions;
+  List<String> get assignedToOptions => _assignedToOptions;
+
+  Future<void> _loadDropdownOptions() async {
+    final results = await Future.wait([
+      _fetchDropdownLabels('lead_status'),
+      _fetchDropdownLabels('priority'),
+      _fetchDropdownLabels('user'),
+    ]);
+    var changed = false;
+    if (results[0].isNotEmpty) {
+      _statusOptions = results[0];
+      changed = true;
+    }
+    if (results[1].isNotEmpty) {
+      _priorityOptions = results[1];
+      changed = true;
+    }
+    if (results[2].isNotEmpty) {
+      _assignedToOptions = results[2];
+      changed = true;
+    }
+    if (changed) notifyListeners();
+  }
+
+  Future<List<String>> _fetchDropdownLabels(String type) async {
+    try {
+      final cacheKey = NewBookingCache.dropdownKey(type, null);
+      final cached = await NewBookingCache.instance.readEntry(cacheKey);
+      if (cached != null && cached.isFresh && cached.data is List) {
+        final labels = (cached.data as List)
+            .whereType<Map<String, dynamic>>()
+            .map((e) => (e['label'] ?? e['name'] ?? '').toString().trim())
+            .where((s) => s.isNotEmpty)
+            .toList();
+        if (labels.isNotEmpty) return labels;
+      }
+
+      final token = await _tokenStorage.getToken();
+      final uri = Uri.parse(Api.dropdown).replace(
+        queryParameters: {'type': type, 'limit': '50'},
+      );
+      final response = await http
+          .get(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              if (token != null && token.isNotEmpty)
+                'Authorization': 'Bearer $token',
+            },
+          )
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        return const [];
+      }
+      final decoded = jsonDecode(response.body);
+      final list = decoded is Map<String, dynamic> && decoded['data'] is List
+          ? (decoded['data'] as List).whereType<Map<String, dynamic>>().toList()
+          : const <Map<String, dynamic>>[];
+      if (list.isNotEmpty) {
+        await NewBookingCache.instance.writeJson(cacheKey, list);
+      }
+      return list
+          .map((e) => (e['label'] ?? e['name'] ?? '').toString().trim())
+          .where((s) => s.isNotEmpty)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
 
   final LeadItem lead;
   final TokenStorage _tokenStorage;

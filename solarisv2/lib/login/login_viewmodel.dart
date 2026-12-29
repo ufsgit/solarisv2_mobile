@@ -8,11 +8,16 @@ import '../services/token_storage.dart';
 import 'login_model.dart';
 
 class LoginViewModel extends ChangeNotifier {
-  LoginViewModel({required this.companyCode, TokenStorage? tokenStorage})
-    : _tokenStorage = tokenStorage ?? TokenStorage.instance;
+  LoginViewModel({
+    required this.companyCode,
+    TokenStorage? tokenStorage,
+    http.Client? client,
+  }) : _tokenStorage = tokenStorage ?? TokenStorage.instance,
+       _client = client ?? http.Client();
 
   final String companyCode;
   final TokenStorage _tokenStorage;
+  final http.Client _client;
 
   bool _obscurePassword = true;
   bool _rememberMe = true;
@@ -75,7 +80,7 @@ class LoginViewModel extends ChangeNotifier {
         password: password,
       );
 
-      final response = await http
+      final response = await _client
           .post(
             Uri.parse(Api.login),
             headers: const {

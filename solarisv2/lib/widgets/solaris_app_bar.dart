@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../company_code/company_code_page.dart';
+import '../new_booking/api_cache_ttl_5min/new_booking_cache.dart';
 import '../services/token_storage.dart';
 import '../theme/app_theme.dart';
 import '../theme/responsive.dart';
@@ -30,6 +31,7 @@ class SolarisAppBar extends StatelessWidget {
 
   Future<void> _logout(BuildContext context) async {
     await TokenStorage.instance.clearToken();
+    await NewBookingCache.instance.clear();
     if (!context.mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(builder: (_) => const CompanyCodePage()),

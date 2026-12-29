@@ -1,5 +1,6 @@
 class Api {
-  static const String companyCodeUrl =   'https://fg34kvb9-5001.inc1.devtunnels.ms';
+  static const String companyCodeUrl =
+      'https://fg34kvb9-5001.inc1.devtunnels.ms';
   // static const String companyCodeUrl =   'https://solarisapi.trackbox.live';
   // static const String companyCodeUrl =
   //     'https://7qh4z02n-5001.inc1.devtunnels.ms';

@@ -7,8 +7,8 @@ import 'package:flutter/services.dart';
 
 import '../detailed_page/detailed_page.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_transitions.dart';
 import '../theme/responsive.dart';
-import '../widgets/calendar_dropdown.dart';
 import '../widgets/skeleton_box.dart';
 import '../widgets/solaris_app_bar.dart';
 import '../widgets/tactile_scale.dart';
@@ -150,13 +150,13 @@ class HomePageState extends State<HomePage> {
     HapticFeedback.lightImpact();
     await Navigator.of(
       context,
-    ).push(CupertinoPageRoute<void>(builder: (_) => DetailedPage(lead: item)));
+    ).push(SlideRightRoute<void>(builder: (_) => DetailedPage(lead: item)));
     refreshLeads();
   }
 
   @override
   Widget build(BuildContext context) {
-    final hPad = Responsive.w(0.042, min: 14, max: 20);
+    final hPad = Responsive.w(0.028, min: 10, max: 14);
 
     return ListenableBuilder(
       listenable: _viewModel,
@@ -229,51 +229,64 @@ class HomePageState extends State<HomePage> {
     final showBottomLoader = _viewModel.isLoadingMore;
     final itemCount = filtered.length + (showBottomLoader ? 1 : 0);
 
-    final avatarSize = Responsive.r(44, min: 38, max: 50);
     final bottomPad =
-        Responsive.h(0.13, min: 96, max: 124) + Responsive.safeBottom;
+        Responsive.h(0.10, min: 78, max: 96) + Responsive.safeBottom;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final borderColor = AppColors.border.withValues(alpha: 0.75);
 
     return ColoredBox(
-      color: AppColors.surface,
-      child: RefreshIndicator.adaptive(
-        color: AppColors.primary,
-        onRefresh: () => _viewModel.loadLeads(refresh: true),
-        child: RawScrollbar(
-          controller: _scrollController,
-          interactive: true,
-          thumbVisibility: false,
-          thickness: 3.5,
-          minThumbLength: 38,
-          radius: const Radius.circular(4),
-          fadeDuration: const Duration(milliseconds: 280),
-          timeToFade: const Duration(milliseconds: 800),
-          thumbColor: AppColors.textPrimary.withValues(alpha: 0.26),
-          padding: EdgeInsets.only(right: 3, top: 6, bottom: bottomPad),
-          child: ListView.separated(
+      color: const Color(0xFFF7F8FC),
+      child: SizedBox(
+        width: screenWidth,
+        child: RefreshIndicator.adaptive(
+          color: AppColors.primary,
+          onRefresh: () => _viewModel.loadLeads(refresh: true),
+          child: RawScrollbar(
             controller: _scrollController,
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            physics: const BouncingScrollPhysics(
-              parent: AlwaysScrollableScrollPhysics(),
+            interactive: true,
+            thumbVisibility: false,
+            thickness: 3.5,
+            minThumbLength: 38,
+            radius: const Radius.circular(4),
+            fadeDuration: const Duration(milliseconds: 280),
+            timeToFade: const Duration(milliseconds: 800),
+            thumbColor: AppColors.textPrimary.withValues(alpha: 0.26),
+            padding: EdgeInsets.only(right: 3, top: 8, bottom: bottomPad),
+            child: CustomScrollView(
+              controller: _scrollController,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.only(bottom: bottomPad),
+                  sliver: DecoratedSliver(
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      border: Border.symmetric(
+                        horizontal: BorderSide(color: borderColor),
+                      ),
+                    ),
+                    sliver: SliverList.separated(
+                      itemCount: itemCount,
+                      separatorBuilder: (_, _) =>
+                          Divider(height: 1, thickness: 1, color: borderColor),
+                      itemBuilder: (context, index) {
+                        if (index >= filtered.length) {
+                          return const _LeadCardSkeleton();
+                        }
+                        final item = filtered[index];
+                        return _PressableLeadCard(
+                          item: item,
+                          onTap: () => _openLeadDetail(item),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ],
             ),
-            padding: EdgeInsets.fromLTRB(0, 4, 0, bottomPad),
-            itemCount: itemCount,
-            separatorBuilder: (_, _) => Divider(
-              height: 1,
-              indent: hPad + avatarSize + 12,
-              endIndent: hPad,
-              color: AppColors.border.withValues(alpha: 0.5),
-            ),
-            itemBuilder: (context, index) {
-              if (index >= filtered.length) {
-                return _LeadCardSkeleton(hPad: hPad);
-              }
-              final item = filtered[index];
-              return _PressableLeadCard(
-                item: item,
-                hPad: hPad,
-                onTap: () => _openLeadDetail(item),
-              );
-            },
           ),
         ),
       ),
@@ -320,172 +333,171 @@ class _LeadsHeader extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-          AnimatedCrossFade(
-            duration: const Duration(milliseconds: 200),
-            sizeCurve: Curves.easeOutCubic,
-            crossFadeState: showSearchBar
-                ? CrossFadeState.showFirst
-                : CrossFadeState.showSecond,
-            secondChild: const SizedBox(width: double.infinity, height: 0),
-            firstChild: Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      height: controlSize,
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceMuted,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: TextField(
-                        controller: controller,
-                        onChanged: onSearchChanged,
-                        style: TextStyle(
-                          fontSize: Responsive.sp(14.5, min: 13.5, max: 16),
-                          color: AppColors.textPrimary,
+            AnimatedCrossFade(
+              duration: const Duration(milliseconds: 200),
+              sizeCurve: Curves.easeOutCubic,
+              crossFadeState: showSearchBar
+                  ? CrossFadeState.showFirst
+                  : CrossFadeState.showSecond,
+              secondChild: const SizedBox(width: double.infinity, height: 0),
+              firstChild: Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        height: controlSize,
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceMuted,
+                          borderRadius: BorderRadius.circular(14),
                         ),
-                        decoration: InputDecoration(
-                          hintText: 'Search leads, phone...',
-                          hintStyle: TextStyle(
-                            color: AppColors.textSecondary,
-                            fontSize: Responsive.sp(14, min: 13, max: 15.5),
+                        child: TextField(
+                          controller: controller,
+                          onChanged: onSearchChanged,
+                          style: TextStyle(
+                            fontSize: Responsive.sp(14.5, min: 13.5, max: 16),
+                            color: AppColors.textPrimary,
                           ),
-                          prefixIcon: const Icon(
-                            CupertinoIcons.search,
-                            color: AppColors.textSecondary,
-                            size: 19,
-                          ),
-                          suffixIcon: searchQuery.isNotEmpty
-                              ? IconButton(
-                                  onPressed: onClearSearch,
-                                  icon: const Icon(
-                                    CupertinoIcons.xmark_circle_fill,
-                                    size: 18,
-                                    color: AppColors.textMuted,
-                                  ),
-                                )
-                              : null,
-                          border: InputBorder.none,
-                          contentPadding: EdgeInsets.symmetric(
-                            vertical: (controlSize - 22) / 2,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  TactileScale(
-                    onTap: onOpenFilterSheet,
-                    pressedScale: 0.92,
-                    child: Container(
-                      width: controlSize,
-                      height: controlSize,
-                      decoration: BoxDecoration(
-                        color: hasFilter
-                            ? AppColors.primary
-                            : const Color(0xFFE8EAFF),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Icon(
-                        Icons.filter_list_rounded,
-                        color: hasFilter
-                            ? Colors.white
-                            : const Color(0xFF4F46E5),
-                        size: 20,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          AnimatedSize(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topLeft,
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
-              switchInCurve: const Cubic(0.23, 1, 0.32, 1),
-              switchOutCurve: const Cubic(0.23, 1, 0.32, 1),
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation,
-                child: ScaleTransition(
-                  scale: Tween<double>(
-                    begin: 0.95,
-                    end: 1.0,
-                  ).animate(animation),
-                  child: child,
-                ),
-              ),
-              child: hasFilter
-                  ? Padding(
-                      key: ValueKey(statusFilter),
-                      padding: const EdgeInsets.only(top: 10),
-                      child: TactileScale(
-                        onTap: onClearFilter,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.primarySoft,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: AppColors.primaryBorder.withValues(
-                                alpha: 0.6,
-                              ),
+                          decoration: InputDecoration(
+                            hintText: 'Search leads, phone...',
+                            hintStyle: TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: Responsive.sp(14, min: 13, max: 15.5),
+                            ),
+                            prefixIcon: const Icon(
+                              CupertinoIcons.search,
+                              color: AppColors.textSecondary,
+                              size: 19,
+                            ),
+                            suffixIcon: searchQuery.isNotEmpty
+                                ? IconButton(
+                                    onPressed: onClearSearch,
+                                    icon: const Icon(
+                                      CupertinoIcons.xmark_circle_fill,
+                                      size: 18,
+                                      color: AppColors.textMuted,
+                                    ),
+                                  )
+                                : null,
+                            border: InputBorder.none,
+                            contentPadding: EdgeInsets.symmetric(
+                              vertical: (controlSize - 22) / 2,
                             ),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Status: $statusFilter',
-                                style: TextStyle(
-                                  fontSize: Responsive.sp(12, min: 11, max: 13),
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.primaryDark,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              const Icon(
-                                CupertinoIcons.xmark,
-                                size: 12,
-                                color: AppColors.primaryDark,
-                              ),
-                            ],
-                          ),
                         ),
                       ),
-                    )
-                  : const SizedBox.shrink(key: ValueKey('empty_filter')),
+                    ),
+                    const SizedBox(width: 10),
+                    TactileScale(
+                      onTap: onOpenFilterSheet,
+                      pressedScale: 0.92,
+                      child: Container(
+                        width: controlSize,
+                        height: controlSize,
+                        decoration: BoxDecoration(
+                          color: hasFilter
+                              ? AppColors.primary
+                              : const Color(0xFFE8EAFF),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Icon(
+                          Icons.filter_list_rounded,
+                          color: hasFilter
+                              ? Colors.white
+                              : const Color(0xFF4F46E5),
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
-        ],
-      ),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topLeft,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 180),
+                switchInCurve: const Cubic(0.23, 1, 0.32, 1),
+                switchOutCurve: const Cubic(0.23, 1, 0.32, 1),
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: ScaleTransition(
+                    scale: Tween<double>(
+                      begin: 0.95,
+                      end: 1.0,
+                    ).animate(animation),
+                    child: child,
+                  ),
+                ),
+                child: hasFilter
+                    ? Padding(
+                        key: ValueKey(statusFilter),
+                        padding: const EdgeInsets.only(top: 10),
+                        child: TactileScale(
+                          onTap: onClearFilter,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primarySoft,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: AppColors.primaryBorder.withValues(
+                                  alpha: 0.6,
+                                ),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Status: $statusFilter',
+                                  style: TextStyle(
+                                    fontSize: Responsive.sp(
+                                      12,
+                                      min: 11,
+                                      max: 13,
+                                    ),
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.primaryDark,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                const Icon(
+                                  CupertinoIcons.xmark,
+                                  size: 12,
+                                  color: AppColors.primaryDark,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      )
+                    : const SizedBox.shrink(key: ValueKey('empty_filter')),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
 class _PressableLeadCard extends StatelessWidget {
-  const _PressableLeadCard({
-    required this.item,
-    required this.hPad,
-    required this.onTap,
-  });
+  const _PressableLeadCard({required this.item, required this.onTap});
 
   final LeadItem item;
-  final double hPad;
   final VoidCallback onTap;
 
   static const List<Color> _avatarPalette = [
-    Color(0xFF3B66B0), // Indigo-blue
-    Color(0xFF9A6B16), // Warm amber-olive
-    Color(0xFFC0392B), // Coral red
-    Color(0xFF1F7A4C), // Emerald green
+    Color(0xFF4F46E5), // Indigo
+    Color(0xFF0D9488), // Teal
+    Color(0xFFD97706), // Amber
+    Color(0xFFEA580C), // Coral-orange
     Color(0xFF7C3AED), // Violet
     Color(0xFF0284C7), // Sky blue
   ];
@@ -499,109 +511,84 @@ class _PressableLeadCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final statusColor = item.statusColor;
     final avatarColor = _avatarColor(item);
-    final subtitle = item.enquiryFor.isNotEmpty
-        ? item.enquiryFor
-        : item.fullPhone;
+    final subtitle = item.fullPhone.isNotEmpty
+        ? item.fullPhone
+        : item.enquiryFor;
 
-    final avatarSize = Responsive.r(44, min: 38, max: 50);
-
-    return Material(
-      color: AppColors.surface,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: hPad,
-            vertical: Responsive.r(12, min: 10, max: 14),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Container(
-                width: avatarSize,
-                height: avatarSize,
-                decoration: BoxDecoration(
-                  color: avatarColor.withValues(alpha: 0.13),
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  Icons.person_rounded,
-                  size: Responsive.r(22, min: 19, max: 25),
-                  color: avatarColor,
-                ),
+    final avatarSize = Responsive.r(42, min: 36, max: 46);
+    return TactileScale(
+      onTap: onTap,
+      pressedScale: 0.985,
+      borderRadius: BorderRadius.zero,
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: Responsive.r(14, min: 11, max: 18),
+          vertical: Responsive.r(12, min: 10, max: 14),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Container(
+              width: avatarSize,
+              height: avatarSize,
+              decoration: BoxDecoration(
+                color: avatarColor.withValues(alpha: 0.13),
+                shape: BoxShape.circle,
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            item.leadName.isNotEmpty
-                                ? item.leadName
-                                : (item.leadCode.isNotEmpty
-                                      ? item.leadCode
-                                      : 'Unnamed Lead'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: Responsive.sp(15.5, min: 14.5, max: 17),
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: -0.25,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                        ),
-                        if (item.dateAdded.isNotEmpty) ...[
-                          const SizedBox(width: 8),
-                          Text(
-                            formatDateDmyFromString(item.dateAdded),
-                            style: TextStyle(
-                              fontSize: Responsive.sp(12, min: 11, max: 13),
-                              fontWeight: FontWeight.w400,
-                              color: AppColors.textMuted,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ],
+              alignment: Alignment.center,
+              child: Icon(
+                CupertinoIcons.person,
+                size: Responsive.r(20, min: 18, max: 22),
+                color: avatarColor,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    item.leadName.isNotEmpty
+                        ? item.leadName
+                        : (item.leadCode.isNotEmpty
+                              ? item.leadCode
+                              : 'Unnamed Lead'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: Responsive.sp(15.5, min: 14.5, max: 17),
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.25,
+                      color: AppColors.textPrimary,
                     ),
-                    const SizedBox(height: 5),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: Responsive.sp(13, min: 12, max: 14.5),
-                              fontWeight: FontWeight.w400,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        _ColorPill(label: item.statusName, color: statusColor),
-                        const SizedBox(width: 6),
-                        const Icon(
-                          CupertinoIcons.chevron_down,
-                          size: 12,
-                          color: AppColors.textMuted,
-                        ),
-                      ],
+                  ),
+                  if (subtitle.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: Responsive.sp(13, min: 12, max: 14.5),
+                        fontWeight: FontWeight.w400,
+                        color: AppColors.textSecondary,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ],
-                ),
+                ],
               ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 8),
+            _ColorPill(label: item.statusName, color: statusColor),
+            const SizedBox(width: 6),
+            const Icon(
+              CupertinoIcons.chevron_down,
+              size: 13,
+              color: AppColors.textSecondary,
+            ),
+          ],
         ),
       ),
     );
@@ -745,78 +732,65 @@ class _LeadListSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final borderColor = AppColors.border.withValues(alpha: 0.75);
     return ColoredBox(
-      color: AppColors.surface,
-      child: ListView.separated(
-        physics: const NeverScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(
-          0,
-          4,
-          0,
-          Responsive.h(0.13, min: 96, max: 124),
+      color: const Color(0xFFF7F8FC),
+      child: SizedBox(
+        width: MediaQuery.sizeOf(context).width,
+        child: CustomScrollView(
+          physics: const NeverScrollableScrollPhysics(),
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.only(
+                bottom: Responsive.h(0.10, min: 78, max: 96),
+              ),
+              sliver: DecoratedSliver(
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  border: Border.symmetric(
+                    horizontal: BorderSide(color: borderColor),
+                  ),
+                ),
+                sliver: SliverList.separated(
+                  itemCount: 8,
+                  separatorBuilder: (_, _) =>
+                      Divider(height: 1, thickness: 1, color: borderColor),
+                  itemBuilder: (_, _) => const _LeadCardSkeleton(),
+                ),
+              ),
+            ),
+          ],
         ),
-        itemCount: 8,
-        separatorBuilder: (_, _) => Divider(
-          height: 1,
-          indent: hPad + 56,
-          endIndent: hPad,
-          color: AppColors.border.withValues(alpha: 0.5),
-        ),
-        itemBuilder: (_, _) => _LeadCardSkeleton(hPad: hPad),
       ),
     );
   }
 }
 
 class _LeadCardSkeleton extends StatelessWidget {
-  const _LeadCardSkeleton({required this.hPad});
-
-  final double hPad;
+  const _LeadCardSkeleton();
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 12),
-      child: const Row(
+    return const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          SkeletonBox(width: 44, height: 44, borderRadius: 22),
+          SkeletonBox(width: 42, height: 42, borderRadius: 21),
           SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: SkeletonBox(
-                        width: double.infinity,
-                        height: 15,
-                        borderRadius: 6,
-                      ),
-                    ),
-                    SizedBox(width: 24),
-                    SkeletonBox(width: 54, height: 11, borderRadius: 5),
-                  ],
-                ),
-                SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: SkeletonBox(
-                        width: double.infinity,
-                        height: 12,
-                        borderRadius: 6,
-                      ),
-                    ),
-                    SizedBox(width: 16),
-                    SkeletonBox(width: 68, height: 22, borderRadius: 11),
-                  ],
-                ),
+                SkeletonBox(width: 120, height: 15, borderRadius: 6),
+                SizedBox(height: 7),
+                SkeletonBox(width: 132, height: 12, borderRadius: 6),
               ],
             ),
           ),
+          SizedBox(width: 8),
+          SkeletonBox(width: 72, height: 24, borderRadius: 10),
         ],
       ),
     );

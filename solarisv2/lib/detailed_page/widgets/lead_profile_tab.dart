@@ -57,17 +57,21 @@ class LeadProfileTab extends StatelessWidget {
               _InfoTile(
                 label: 'Phone no',
                 value: phone,
-                trailing: IconButton(
-                  onPressed: onCopyPhone,
-                  style: IconButton.styleFrom(
-                    backgroundColor: const Color(
-                      0xFF0D9488,
-                    ).withValues(alpha: 0.12),
-                  ),
-                  icon: const Icon(
-                    CupertinoIcons.phone,
-                    size: 17,
-                    color: Color(0xFF0D9488),
+                trailing: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: onCopyPhone,
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0D9488).withValues(alpha: 0.12),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      CupertinoIcons.phone,
+                      size: 15,
+                      color: Color(0xFF0D9488),
+                    ),
                   ),
                 ),
               ),
@@ -77,37 +81,26 @@ class LeadProfileTab extends StatelessWidget {
               _SelectableTile(
                 label: 'Status',
                 value: viewModel.status,
-                backgroundColor: AppColors.primarySoft,
+                backgroundColor: const Color(0xFFF3F4FE),
+                borderColor: const Color(0xFFE0E7FF),
                 valueColor: AppColors.primaryDark,
                 onTap: onPickStatus,
               ),
               const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: _SelectableTile(
-                      label: 'Priority',
-                      value: viewModel.priority,
-                      backgroundColor: viewModel.priorityColor.withValues(
-                        alpha: 0.12,
-                      ),
-                      valueColor: const Color(0xFF92400E),
-                      onTap: onPickPriority,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _SelectableTile(
-                      label: 'Assigned to',
-                      value: viewModel.assignedTo,
-                      backgroundColor: AppColors.surfaceMuted.withValues(
-                        alpha: 0.7,
-                      ),
-                      valueColor: AppColors.textPrimary,
-                      onTap: onPickAssignee,
-                    ),
-                  ),
-                ],
+              _SelectableTile(
+                label: 'Priority',
+                value: viewModel.priority,
+                backgroundColor: const Color(0xFFF8FAFC),
+                valueColor: const Color(0xFFB45309),
+                onTap: onPickPriority,
+              ),
+              const SizedBox(height: 10),
+              _SelectableTile(
+                label: 'Assigned to',
+                value: viewModel.assignedTo,
+                backgroundColor: const Color(0xFFF8FAFC),
+                valueColor: AppColors.textPrimary,
+                onTap: onPickAssignee,
               ),
             ],
           ),
@@ -326,7 +319,9 @@ class _SectionCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
+          const Divider(height: 1, color: Color(0xFFE5EAF2)),
+          const SizedBox(height: 12),
           child,
         ],
       ),
@@ -335,11 +330,7 @@ class _SectionCard extends StatelessWidget {
 }
 
 class _InfoTile extends StatelessWidget {
-  const _InfoTile({
-    required this.label,
-    required this.value,
-    this.trailing,
-  });
+  const _InfoTile({required this.label, required this.value, this.trailing});
 
   final String label;
   final String value;
@@ -350,37 +341,35 @@ class _InfoTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xFFE5EAF2)),
       ),
       child: Row(
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ],
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: AppColors.textSecondary,
             ),
           ),
-          ?trailing,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+          if (trailing != null) ...[const SizedBox(width: 10), trailing!],
         ],
       ),
     );
@@ -393,6 +382,7 @@ class _SelectableTile extends StatelessWidget {
     required this.value,
     required this.backgroundColor,
     required this.valueColor,
+    this.borderColor = const Color(0xFFE5EAF2),
     this.onTap,
     this.trailingIcon = CupertinoIcons.chevron_down,
   });
@@ -401,6 +391,7 @@ class _SelectableTile extends StatelessWidget {
   final String value;
   final Color backgroundColor;
   final Color valueColor;
+  final Color borderColor;
   final VoidCallback? onTap;
   final IconData? trailingIcon;
 
@@ -419,38 +410,36 @@ class _SelectableTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
             borderRadius: radius,
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: borderColor),
           ),
           child: Row(
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      value,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: valueColor,
-                      ),
-                    ),
-                  ],
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textSecondary,
                 ),
               ),
-              if (trailingIcon != null)
-                Icon(trailingIcon, size: 14, color: AppColors.textSecondary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  value,
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: valueColor,
+                  ),
+                ),
+              ),
+              if (trailingIcon != null) ...[
+                const SizedBox(width: 6),
+                Icon(trailingIcon, size: 13, color: valueColor),
+              ],
             ],
           ),
         ),
