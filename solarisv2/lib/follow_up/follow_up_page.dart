@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../theme/responsive.dart';
 import '../widgets/calendar_dropdown.dart';
-import '../widgets/inline_calendar_card.dart';
 import 'follow_up_viewmodel.dart';
 
 class _FollowUpMetrics {
@@ -375,38 +374,32 @@ class _FollowUpPageState extends State<FollowUpPage> {
                               ),
                             ),
                           ),
-                          AnimatedCrossFade(
-                            firstChild: InlineCalendarCard(
-                              key: const ValueKey('entry_calendar'),
-                              initialDate:
+                          InlineCalendarDropdown(
+                            key: const ValueKey('entry_calendar'),
+                            expanded: _activeCalendarTarget == 'entry',
+                            initialDate:
+                                _viewModel.entryDateTime ?? DateTime.now(),
+                            onCancel: () =>
+                                setState(() => _activeCalendarTarget = null),
+                            onDateSelected: (date) async {
+                              setState(() => _activeCalendarTarget = null);
+                              final time = await showTimePicker(
+                                context: context,
+                                initialTime: TimeOfDay.fromDateTime(
                                   _viewModel.entryDateTime ?? DateTime.now(),
-                              onCancel: () =>
-                                  setState(() => _activeCalendarTarget = null),
-                              onSetDate: (date) async {
-                                setState(() => _activeCalendarTarget = null);
-                                final time = await showTimePicker(
-                                  context: context,
-                                  initialTime: TimeOfDay.fromDateTime(
-                                    _viewModel.entryDateTime ?? DateTime.now(),
-                                  ),
-                                );
-                                final t = time ?? TimeOfDay.now();
-                                _viewModel.setEntryDateTime(
-                                  DateTime(
-                                    date.year,
-                                    date.month,
-                                    date.day,
-                                    t.hour,
-                                    t.minute,
-                                  ),
-                                );
-                              },
-                            ),
-                            secondChild: const SizedBox.shrink(),
-                            crossFadeState: _activeCalendarTarget == 'entry'
-                                ? CrossFadeState.showFirst
-                                : CrossFadeState.showSecond,
-                            duration: const Duration(milliseconds: 240),
+                                ),
+                              );
+                              final t = time ?? TimeOfDay.now();
+                              _viewModel.setEntryDateTime(
+                                DateTime(
+                                  date.year,
+                                  date.month,
+                                  date.day,
+                                  t.hour,
+                                  t.minute,
+                                ),
+                              );
+                            },
                           ),
                           const _RowDivider(),
                           Padding(
@@ -549,23 +542,16 @@ class _FollowUpPageState extends State<FollowUpPage> {
                               ],
                             ),
                           ),
-                          AnimatedCrossFade(
-                            firstChild: InlineCalendarCard(
-                              key: const ValueKey('next_calendar'),
-                              initialDate:
-                                  _viewModel.nextDate ?? DateTime.now(),
-                              onCancel: () =>
-                                  setState(() => _activeCalendarTarget = null),
-                              onSetDate: (date) {
-                                _viewModel.setNextDate(date);
-                                setState(() => _activeCalendarTarget = null);
-                              },
-                            ),
-                            secondChild: const SizedBox.shrink(),
-                            crossFadeState: _activeCalendarTarget == 'next'
-                                ? CrossFadeState.showFirst
-                                : CrossFadeState.showSecond,
-                            duration: const Duration(milliseconds: 240),
+                          InlineCalendarDropdown(
+                            key: const ValueKey('next_calendar'),
+                            expanded: _activeCalendarTarget == 'next',
+                            initialDate: _viewModel.nextDate ?? DateTime.now(),
+                            onCancel: () =>
+                                setState(() => _activeCalendarTarget = null),
+                            onDateSelected: (date) {
+                              _viewModel.setNextDate(date);
+                              setState(() => _activeCalendarTarget = null);
+                            },
                           ),
                           const _RowDivider(),
                           Padding(
@@ -612,7 +598,7 @@ class _FollowUpPageState extends State<FollowUpPage> {
                           InkWell(
                             onTap: () => _pickOption(
                               title: 'Select Status',
-                              options: FollowUpViewModel.statusOptions,
+                              options: _viewModel.statusOptions,
                               current: _viewModel.status,
                               onSelected: _viewModel.setStatus,
                             ),
@@ -669,7 +655,7 @@ class _FollowUpPageState extends State<FollowUpPage> {
                             metrics: m,
                             onTap: () => _pickOption(
                               title: 'Transfer To',
-                              options: FollowUpViewModel.transferOptions,
+                              options: _viewModel.transferOptions,
                               current: _viewModel.transferStatus,
                               onSelected: _viewModel.setTransferStatus,
                             ),
@@ -682,7 +668,7 @@ class _FollowUpPageState extends State<FollowUpPage> {
                             metrics: m,
                             onTap: () => _pickOption(
                               title: 'Assign To User',
-                              options: FollowUpViewModel.userOptions,
+                              options: _viewModel.userOptions,
                               current: _viewModel.assignedTo,
                               onSelected: _viewModel.setAssignedTo,
                             ),
@@ -695,7 +681,7 @@ class _FollowUpPageState extends State<FollowUpPage> {
                                   child: InkWell(
                                     onTap: () => _pickOption(
                                       title: 'Select Branch',
-                                      options: FollowUpViewModel.branchOptions,
+                                      options: _viewModel.branchOptions,
                                       current: _viewModel.branch,
                                       onSelected: _viewModel.setBranch,
                                     ),
@@ -747,8 +733,7 @@ class _FollowUpPageState extends State<FollowUpPage> {
                                   child: InkWell(
                                     onTap: () => _pickOption(
                                       title: 'Select Department',
-                                      options:
-                                          FollowUpViewModel.departmentOptions,
+                                      options: _viewModel.departmentOptions,
                                       current: _viewModel.department,
                                       onSelected: _viewModel.setDepartment,
                                     ),

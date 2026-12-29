@@ -1,15 +1,14 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
-import '../Home/home_view.dart';
+import '../home/home_view.dart';
 import '../dashboard/dashboard_page.dart';
 import '../new_booking/new_booking_page_view.dart';
 import '../report/report_page.dart';
 import '../task/task_page.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_transitions.dart';
 import '../theme/responsive.dart';
 import '../widgets/tactile_scale.dart';
 
@@ -56,27 +55,9 @@ class _AppShellState extends State<AppShell> {
   }
 
   Future<void> _openNewBooking() async {
-    await Navigator.of(context).push(
-      PageRouteBuilder<void>(
-        transitionDuration: const Duration(milliseconds: 420),
-        reverseTransitionDuration: const Duration(milliseconds: 320),
-        pageBuilder: (_, _, _) => const NewBookingPage(),
-        transitionsBuilder: (_, animation, _, child) {
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: const Cubic(0.32, 0.72, 0, 1),
-            reverseCurve: const Cubic(0.32, 0.72, 0, 1),
-          );
-          return SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0, 1),
-              end: Offset.zero,
-            ).animate(curved),
-            child: RepaintBoundary(child: child),
-          );
-        },
-      ),
-    );
+    await Navigator.of(
+      context,
+    ).push(SlideUpRoute<void>(builder: (_) => const NewBookingPage()));
     _homeKey.currentState?.refreshLeads();
   }
 
@@ -370,42 +351,36 @@ class _FloatingBottomNavState extends State<_FloatingBottomNav>
                               child: SizedBox(width: visualWidth, child: child),
                             );
                           },
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(28),
-                            child: BackdropFilter(
-                              filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      const Color(
-                                        0xFF3B82F6,
-                                      ).withValues(alpha: 0.18),
-                                      const Color(
-                                        0xFF6366F1,
-                                      ).withValues(alpha: 0.12),
-                                    ],
-                                  ),
-                                  borderRadius: BorderRadius.circular(28),
-                                  border: Border.all(
-                                    color: const Color(
-                                      0xFF3B82F6,
-                                    ).withValues(alpha: 0.28),
-                                    width: 1,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: const Color(
-                                        0xFF4F46E5,
-                                      ).withValues(alpha: 0.10),
-                                      blurRadius: 10,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ],
-                                ),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  const Color(
+                                    0xFF3B82F6,
+                                  ).withValues(alpha: 0.18),
+                                  const Color(
+                                    0xFF6366F1,
+                                  ).withValues(alpha: 0.12),
+                                ],
                               ),
+                              borderRadius: BorderRadius.circular(28),
+                              border: Border.all(
+                                color: const Color(
+                                  0xFF3B82F6,
+                                ).withValues(alpha: 0.28),
+                                width: 1,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(
+                                    0xFF4F46E5,
+                                  ).withValues(alpha: 0.10),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
                             ),
                           ),
                         ),

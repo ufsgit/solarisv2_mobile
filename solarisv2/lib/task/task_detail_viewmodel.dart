@@ -47,6 +47,8 @@ class TaskDetailViewModel extends ChangeNotifier {
   bool _showCommentsSection = true;
   bool _isSaving = false;
   bool _isLoadingFlow = false;
+  int _flowRequestId = 0;
+  int _statusRuleRequestId = 0;
   String? _errorMessage;
   String _comments = '';
   String _remarks = '';
@@ -266,6 +268,8 @@ class TaskDetailViewModel extends ChangeNotifier {
   }
 
   void _resetProcessFlowState() {
+    _flowRequestId++;
+    _isLoadingFlow = false;
     _processFlow = null;
     _mergedCustomFields.clear();
     _selectedEventTokens.clear();
@@ -276,9 +280,11 @@ class TaskDetailViewModel extends ChangeNotifier {
   }
 
   void selectStatus(TaskStatusOption option) {
+    _statusRuleRequestId++;
     if (_selectedStatus?.label.toLowerCase() == option.label.toLowerCase()) {
       _selectedStatus = null;
       _selectedStatusRule = null;
+      _isLoadingStatusRule = false;
       _nextFollowUpDate = null;
       _resetProcessFlowState();
     } else {
@@ -286,6 +292,7 @@ class TaskDetailViewModel extends ChangeNotifier {
       _selectedStatusRule = option.id != null
           ? _statusRuleCache[option.id!]
           : null;
+      _isLoadingStatusRule = false;
       _nextFollowUpDate = null;
       _resetProcessFlowState();
       if (option.id != null && option.id! > 0) {
@@ -304,8 +311,9 @@ class TaskDetailViewModel extends ChangeNotifier {
   }
 
   Future<void> _fetchStatusRule(int statusId) async {
+    final reqId = _statusRuleRequestId;
     if (_statusRuleCache.containsKey(statusId)) {
-      if (_selectedStatus?.id == statusId) {
+      if (reqId == _statusRuleRequestId && _selectedStatus?.id == statusId) {
         _selectedStatusRule = _statusRuleCache[statusId];
         notifyListeners();
       }
@@ -328,6 +336,7 @@ class TaskDetailViewModel extends ChangeNotifier {
           )
           .timeout(const Duration(seconds: 15));
 
+      if (reqId != _statusRuleRequestId) return;
       if (response.statusCode < 200 || response.statusCode >= 300) return;
       final decoded = jsonDecode(response.body);
       if (decoded is! Map<String, dynamic>) return;
@@ -343,8 +352,10 @@ class TaskDetailViewModel extends ChangeNotifier {
     } catch (_) {
       // Keep status selectable even if rule lookup fails.
     } finally {
-      _isLoadingStatusRule = false;
-      notifyListeners();
+      if (reqId == _statusRuleRequestId) {
+        _isLoadingStatusRule = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -456,12 +467,18 @@ class TaskDetailViewModel extends ChangeNotifier {
   Future<void> _fetchNextTaskFlow({
     required ProcessFlowSource source,
     int autoDepth = 0,
+    int? requestId,
   }) async {
     final flowString = _buildCurrentFlowString();
     if (flowString == null || flowString.isEmpty) return;
 
-    _isLoadingFlow = true;
-    notifyListeners();
+    final reqId = requestId ?? _flowRequestId;
+    var didTriggerAutoHop = false;
+
+    if (!_isLoadingFlow) {
+      _isLoadingFlow = true;
+      notifyListeners();
+    }
 
     try {
       final token = await _tokenStorage.getToken();
@@ -482,6 +499,8 @@ class TaskDetailViewModel extends ChangeNotifier {
             },
           )
           .timeout(const Duration(seconds: 15));
+
+      if (reqId != _flowRequestId) return;
 
       if (response.statusCode < 200 || response.statusCode >= 300) {
         if (kDebugMode) {
@@ -517,7 +536,33 @@ class TaskDetailViewModel extends ChangeNotifier {
         }
       }
 
-      // Always overwrite flow, documents, nextTasks, requiresEventSelection.
+      // Hidden isEvent auto-trigger check before exposing intermediate fields.
+      if (autoDepth < _maxAutoEventHops) {
+        var addedAutoToken = false;
+        for (final field in latest.customFields) {
+          if (field.isEvent && !field.isDataEntry && !field.isViewOnly) {
+            final tokenVal = field.autoEventToken;
+            if (tokenVal == null) continue;
+            final segment = '${field.customFieldId}[$tokenVal]';
+            if (!flowString.contains(segment) &&
+                _selectedEventTokens[field.customFieldId] != tokenVal) {
+              _selectedEventTokens[field.customFieldId] = tokenVal;
+              addedAutoToken = true;
+            }
+          }
+        }
+        if (addedAutoToken) {
+          didTriggerAutoHop = true;
+          await _fetchNextTaskFlow(
+            source: ProcessFlowSource.customFields,
+            autoDepth: autoDepth + 1,
+            requestId: reqId,
+          );
+          return;
+        }
+      }
+
+      // Commit final resolved flow, documents, and nextTasks.
       _processFlow = TaskProcessFlowResponse(
         leadId: latest.leadId,
         loginUserId: latest.loginUserId,
@@ -538,37 +583,15 @@ class TaskDetailViewModel extends ChangeNotifier {
       }
 
       _logNextTaskDebug(source: source, flowString: flowString, resp: latest);
-
-      // Hidden isEvent auto-trigger check.
-      if (autoDepth < _maxAutoEventHops) {
-        var addedAutoToken = false;
-        for (final field in latest.customFields) {
-          if (field.isEvent && !field.isDataEntry && !field.isViewOnly) {
-            final tokenVal = field.autoEventToken;
-            if (tokenVal == null) continue;
-            final segment = '${field.customFieldId}[$tokenVal]';
-            if (!flowString.contains(segment) &&
-                _selectedEventTokens[field.customFieldId] != tokenVal) {
-              _selectedEventTokens[field.customFieldId] = tokenVal;
-              addedAutoToken = true;
-            }
-          }
-        }
-        if (addedAutoToken) {
-          await _fetchNextTaskFlow(
-            source: ProcessFlowSource.customFields,
-            autoDepth: autoDepth + 1,
-          );
-          return;
-        }
-      }
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[next-task:${source.name}] $flowString ERROR: $e');
       }
     } finally {
-      _isLoadingFlow = false;
-      notifyListeners();
+      if (!didTriggerAutoHop && reqId == _flowRequestId) {
+        _isLoadingFlow = false;
+        notifyListeners();
+      }
     }
   }
 

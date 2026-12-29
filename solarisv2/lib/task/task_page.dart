@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../follow_up/follow_up_page.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_transitions.dart';
 import '../theme/responsive.dart';
 import '../widgets/calendar_dropdown.dart';
 import '../widgets/skeleton_box.dart';
@@ -306,25 +307,8 @@ class TaskPageState extends State<TaskPage> {
 
   Future<void> _openTaskFormSheet({TaskItem? existing}) async {
     final result = await Navigator.of(context).push<String>(
-      PageRouteBuilder<String>(
-        transitionDuration: const Duration(milliseconds: 380),
-        reverseTransitionDuration: const Duration(milliseconds: 280),
-        pageBuilder: (_, _, _) =>
-            TaskFormPage(viewModel: _viewModel, existing: existing),
-        transitionsBuilder: (_, animation, _, child) {
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: const Cubic(0.32, 0.72, 0, 1),
-            reverseCurve: const Cubic(0.32, 0.72, 0, 1),
-          );
-          return SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0, 1),
-              end: Offset.zero,
-            ).animate(curved),
-            child: RepaintBoundary(child: child),
-          );
-        },
+      SlideUpRoute<String>(
+        builder: (_) => TaskFormPage(viewModel: _viewModel, existing: existing),
       ),
     );
     if (result != null && mounted) {
@@ -334,7 +318,7 @@ class TaskPageState extends State<TaskPage> {
 
   @override
   Widget build(BuildContext context) {
-    final hPad = Responsive.w(0.042, min: 14, max: 20);
+    final hPad = Responsive.w(0.028, min: 10, max: 14);
 
     return ListenableBuilder(
       listenable: _viewModel,
@@ -455,45 +439,65 @@ class TaskPageState extends State<TaskPage> {
     }
 
     final bottomPad =
-        Responsive.h(0.13, min: 96, max: 124) + Responsive.safeBottom;
+        Responsive.h(0.10, min: 78, max: 96) + Responsive.safeBottom;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final borderColor = AppColors.border.withValues(alpha: 0.75);
 
-    return RefreshIndicator.adaptive(
-      color: AppColors.primary,
-      onRefresh: () => _viewModel.loadTasks(refresh: true),
-      child: RawScrollbar(
-        controller: _scrollController,
-        interactive: true,
-        thumbVisibility: false,
-        thickness: 3.5,
-        minThumbLength: 38,
-        radius: const Radius.circular(4),
-        fadeDuration: const Duration(milliseconds: 280),
-        timeToFade: const Duration(milliseconds: 800),
-        thumbColor: AppColors.textPrimary.withValues(alpha: 0.26),
-        padding: EdgeInsets.only(right: 3, top: 6, bottom: bottomPad),
-        child: ListView.separated(
+    return ColoredBox(
+      color: const Color(0xFFF7F8FC),
+      child: SizedBox(
+        width: screenWidth,
+        child: RefreshIndicator.adaptive(
+        color: AppColors.primary,
+        onRefresh: () => _viewModel.loadTasks(refresh: true),
+        child: RawScrollbar(
           controller: _scrollController,
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          physics: const BouncingScrollPhysics(
-            parent: AlwaysScrollableScrollPhysics(),
+          interactive: true,
+          thumbVisibility: false,
+          thickness: 3.5,
+          minThumbLength: 38,
+          radius: const Radius.circular(4),
+          fadeDuration: const Duration(milliseconds: 280),
+          timeToFade: const Duration(milliseconds: 800),
+          thumbColor: AppColors.textPrimary.withValues(alpha: 0.26),
+          padding: EdgeInsets.only(right: 3, top: 8, bottom: bottomPad),
+          child: CustomScrollView(
+            controller: _scrollController,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.only(bottom: bottomPad),
+                sliver: DecoratedSliver(
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    border: Border.symmetric(
+                      horizontal: BorderSide(color: borderColor),
+                    ),
+                  ),
+                  sliver: SliverList.separated(
+                    itemCount: tasks.length,
+                    separatorBuilder: (_, _) => Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: borderColor,
+                    ),
+                    itemBuilder: (context, index) {
+                      final item = tasks[index];
+                      return _TaskRow(
+                        item: item,
+                        onTap: () => _openTaskDetail(item),
+                        onLongPress: () => _openTaskActionsSheet(item),
+                      );
+                    },
+                  ),
+                ),
+              ),
+              ],
+            ),
           ),
-          padding: EdgeInsets.fromLTRB(0, 2, 0, bottomPad),
-          itemCount: tasks.length,
-          separatorBuilder: (_, _) => Divider(
-            height: 1,
-            indent: hPad,
-            endIndent: hPad,
-            color: AppColors.border.withValues(alpha: 0.55),
-          ),
-          itemBuilder: (context, index) {
-            final item = tasks[index];
-            return _TaskRow(
-              item: item,
-              hPad: hPad,
-              onTap: () => _openTaskDetail(item),
-              onLongPress: () => _openTaskActionsSheet(item),
-            );
-          },
         ),
       ),
     );
@@ -669,87 +673,108 @@ class _TasksHeader extends StatelessWidget {
 class _TaskRow extends StatelessWidget {
   const _TaskRow({
     required this.item,
-    required this.hPad,
     required this.onTap,
     this.onLongPress,
   });
 
   final TaskItem item;
-  final double hPad;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
+
+  static const List<Color> _avatarPalette = [
+    Color(0xFF4F46E5),
+    Color(0xFF0D9488),
+    Color(0xFFD97706),
+    Color(0xFFEA580C),
+    Color(0xFF7C3AED),
+    Color(0xFF0284C7),
+  ];
+
+  Color _avatarColor(TaskItem task) {
+    final seed = task.id != 0 ? task.id : task.leadName.hashCode;
+    return _avatarPalette[seed.abs() % _avatarPalette.length];
+  }
 
   @override
   Widget build(BuildContext context) {
     final statusColor = item.statusColor;
+    final avatarColor = _avatarColor(item);
     final dateText = item.taskStartDateDisplay.isNotEmpty
         ? formatDateDmyFromString(item.taskStartDateDisplay)
         : '';
+    final subtitle = dateText.isNotEmpty
+        ? '${item.taskName} • $dateText'
+        : item.taskName;
+    final avatarSize = Responsive.r(42, min: 36, max: 46);
 
     return InkWell(
       onTap: onTap,
       onLongPress: onLongPress,
       child: Padding(
         padding: EdgeInsets.symmetric(
-          horizontal: hPad,
+          horizontal: Responsive.r(14, min: 11, max: 18),
           vertical: Responsive.r(12, min: 10, max: 14),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    item.leadName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: Responsive.sp(15, min: 14, max: 16.5),
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -0.2,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
+        child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                width: avatarSize,
+                height: avatarSize,
+                decoration: BoxDecoration(
+                  color: avatarColor.withValues(alpha: 0.13),
+                  shape: BoxShape.circle,
                 ),
-                const SizedBox(width: 8),
-                _StatusPill(label: item.statusName, color: statusColor),
-              ],
-            ),
-            const SizedBox(height: 5),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    item.taskName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: Responsive.sp(13, min: 12, max: 14.5),
-                      fontWeight: FontWeight.w400,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
+                alignment: Alignment.center,
+                child: Icon(
+                  CupertinoIcons.checkmark_square,
+                  size: Responsive.r(19, min: 17, max: 21),
+                  color: avatarColor,
                 ),
-                if (dateText.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  Text(
-                    dateText,
-                    style: TextStyle(
-                      fontSize: Responsive.sp(12.5, min: 11.5, max: 13.5),
-                      fontWeight: FontWeight.w400,
-                      color: AppColors.textSecondary,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      item.leadName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: Responsive.sp(15.5, min: 14.5, max: 17),
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.25,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
-                  ),
-                ],
-              ],
-            ),
-          ],
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: Responsive.sp(13, min: 12, max: 14.5),
+                        fontWeight: FontWeight.w400,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              _StatusPill(label: item.statusName, color: statusColor),
+              const SizedBox(width: 6),
+              const Icon(
+                CupertinoIcons.chevron_down,
+                size: 13,
+                color: AppColors.textSecondary,
+              ),
+            ],
+          ),
         ),
-      ),
-    );
+      );
   }
 }
 
@@ -821,54 +846,65 @@ class _TaskListSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView.separated(
-      physics: const NeverScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(
-        0,
-        2,
-        0,
-        Responsive.h(0.13, min: 96, max: 124),
+    final borderColor = AppColors.border.withValues(alpha: 0.75);
+    return ColoredBox(
+      color: const Color(0xFFF7F8FC),
+      child: SizedBox(
+        width: MediaQuery.sizeOf(context).width,
+        child: CustomScrollView(
+          physics: const NeverScrollableScrollPhysics(),
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.only(
+                bottom: Responsive.h(0.10, min: 78, max: 96),
+              ),
+              sliver: DecoratedSliver(
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  border: Border.symmetric(
+                    horizontal: BorderSide(color: borderColor),
+                  ),
+                ),
+                sliver: SliverList.separated(
+                  itemCount: 8,
+                  separatorBuilder: (_, _) =>
+                      Divider(height: 1, thickness: 1, color: borderColor),
+                  itemBuilder: (_, _) => const _TaskRowSkeleton(),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
-      itemCount: 8,
-      separatorBuilder: (_, _) => Divider(
-        height: 1,
-        indent: hPad,
-        endIndent: hPad,
-        color: AppColors.border.withValues(alpha: 0.55),
-      ),
-      itemBuilder: (_, _) => _TaskRowSkeleton(hPad: hPad),
     );
   }
 }
 
 class _TaskRowSkeleton extends StatelessWidget {
-  const _TaskRowSkeleton({required this.hPad});
-
-  final double hPad;
+  const _TaskRowSkeleton();
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 13),
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
+    return const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Row(
-            children: [
-              SkeletonBox(width: 128, height: 15, borderRadius: 6),
-              Spacer(),
-              SkeletonBox(width: 68, height: 22, borderRadius: 11),
-            ],
+          SkeletonBox(width: 42, height: 42, borderRadius: 21),
+          SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SkeletonBox(width: 120, height: 15, borderRadius: 6),
+                SizedBox(height: 7),
+                SkeletonBox(width: 148, height: 12, borderRadius: 6),
+              ],
+            ),
           ),
-          SizedBox(height: 8),
-          Row(
-            children: [
-              SkeletonBox(width: 164, height: 12, borderRadius: 6),
-              Spacer(),
-              SkeletonBox(width: 78, height: 12, borderRadius: 6),
-            ],
-          ),
+          SizedBox(width: 8),
+          SkeletonBox(width: 72, height: 24, borderRadius: 10),
         ],
       ),
     );

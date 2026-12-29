@@ -4,17 +4,23 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../api/api.dart';
+import '../services/session_manager.dart';
 import '../services/token_storage.dart';
 import 'api_cache_ttl_5min/new_booking_cache.dart';
 import 'new_booking_model.dart';
 
 class NewBookingViewModel extends ChangeNotifier {
-  NewBookingViewModel({TokenStorage? tokenStorage, NewBookingCache? cache})
-    : _tokenStorage = tokenStorage ?? TokenStorage.instance,
-      _cache = cache ?? NewBookingCache.instance;
+  NewBookingViewModel({
+    TokenStorage? tokenStorage,
+    NewBookingCache? cache,
+    http.Client? client,
+  }) : _tokenStorage = tokenStorage ?? TokenStorage.instance,
+       _cache = cache ?? NewBookingCache.instance,
+       _client = client ?? http.Client();
 
   final TokenStorage _tokenStorage;
   final NewBookingCache _cache;
+  final http.Client _client;
 
   bool _isSaving = false;
   bool _isLoadingDefaults = true;
@@ -42,6 +48,7 @@ class NewBookingViewModel extends ChangeNotifier {
   final Map<String, List<DropdownOption>> _dropdownCache = {};
   final Map<String, Future<List<DropdownOption>>> _dropdownInFlight = {};
   final Set<String> _syncedDropdownKeys = {};
+  int _statusRuleRequestId = 0;
 
   static const List<String> _initialDropdownTypes = [
     'enquiry_for',
@@ -281,10 +288,13 @@ class NewBookingViewModel extends ChangeNotifier {
 
   Future<dynamic> _authorizedGet(Uri uri) async {
     final headers = await _authHeaders();
-    final response = await http
+    final response = await _client
         .get(uri, headers: headers)
         .timeout(const Duration(seconds: 15));
 
+    if (response.statusCode == 401) {
+      unawaited(SessionManager.handleUnauthorized());
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw HttpException('Request failed (${response.statusCode})', uri: uri);
     }
@@ -502,16 +512,28 @@ class NewBookingViewModel extends ChangeNotifier {
     bool background = false,
   }) async {
     if (statusName.trim().isEmpty) return;
+    final reqId = background ? _statusRuleRequestId : ++_statusRuleRequestId;
     if (!background) {
       final ruleEntry = await _cache.readEntry(
         NewBookingCache.statusRuleKey(statusName),
       );
+      if (reqId != _statusRuleRequestId) return;
       if (ruleEntry?.data is Map<String, dynamic>) {
         _applyStatusRule(
           StatusRule.fromJson(ruleEntry!.data as Map<String, dynamic>),
         );
         notifyListeners();
         if (ruleEntry.isFresh) return;
+      } else {
+        // Clear previous status's follow-up/transfer fields while fetching.
+        _statusRule = null;
+        _followUpEnabled = false;
+        _followUpDateTime = null;
+        _company = null;
+        _branch = null;
+        _department = null;
+        _assignedTo = null;
+        notifyListeners();
       }
     }
 
@@ -520,6 +542,7 @@ class NewBookingViewModel extends ChangeNotifier {
         Api.statusRules,
       ).replace(queryParameters: {'search': statusName.trim()});
       final decoded = await _authorizedGet(uri);
+      if (reqId != _statusRuleRequestId) return;
       final items = _extractList(decoded);
       if (items.isEmpty) {
         if (!background) {
@@ -757,13 +780,17 @@ class NewBookingViewModel extends ChangeNotifier {
 
     try {
       final headers = await _authHeaders();
-      final response = await http
+      final response = await _client
           .post(
             Uri.parse(Api.add_lead),
             headers: headers,
             body: jsonEncode(booking.toAddLeadJson()),
           )
           .timeout(const Duration(seconds: 15));
+
+      if (response.statusCode == 401) {
+        unawaited(SessionManager.handleUnauthorized());
+      }
 
       if (response.statusCode == 408 || response.statusCode == 504) {
         _errorMessage = 'Server timeout. Please try again.';

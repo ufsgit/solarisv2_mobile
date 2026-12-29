@@ -4,14 +4,17 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../api/api.dart';
+import '../services/session_manager.dart';
 import '../services/token_storage.dart';
 import 'home_model.dart';
 
 class HomeViewModel extends ChangeNotifier {
-  HomeViewModel({TokenStorage? tokenStorage})
-      : _tokenStorage = tokenStorage ?? TokenStorage.instance;
+  HomeViewModel({TokenStorage? tokenStorage, http.Client? client})
+      : _tokenStorage = tokenStorage ?? TokenStorage.instance,
+        _client = client ?? http.Client();
 
   final TokenStorage _tokenStorage;
+  final http.Client _client;
 
   static const int _pageLimit = 10;
 
@@ -46,9 +49,14 @@ class HomeViewModel extends ChangeNotifier {
     return statuses.toList();
   }
 
+  List<LeadItem>? _filteredCache;
+
   List<LeadItem> get filteredLeads {
+    final cached = _filteredCache;
+    if (cached != null) return cached;
+
     final q = _searchQuery.trim().toLowerCase();
-    return _leads.where((lead) {
+    final result = _leads.where((lead) {
       final matchesStatus =
           _statusFilter == 'All' || lead.statusName == _statusFilter;
       final matchesQuery =
@@ -60,15 +68,21 @@ class HomeViewModel extends ChangeNotifier {
           lead.assignedTo.toLowerCase().contains(q);
       return matchesStatus && matchesQuery;
     }).toList();
+    _filteredCache = result;
+    return result;
   }
 
   void setSearchQuery(String query) {
+    if (_searchQuery == query) return;
     _searchQuery = query;
+    _filteredCache = null;
     notifyListeners();
   }
 
   void setStatusFilter(String status) {
+    if (_statusFilter == status) return;
     _statusFilter = status;
+    _filteredCache = null;
     notifyListeners();
   }
 
@@ -112,7 +126,7 @@ class HomeViewModel extends ChangeNotifier {
         },
       );
 
-      final response = await http
+      final response = await _client
           .get(
             uri,
             headers: {
@@ -168,6 +182,7 @@ class HomeViewModel extends ChangeNotifier {
         } else {
           _leads.addAll(items);
         }
+        _filteredCache = null;
         _errorMessage = null;
         return;
       }
@@ -176,6 +191,10 @@ class HomeViewModel extends ChangeNotifier {
         debugPrint(
           'Leads API failed: ${response.statusCode} $uri -> ${response.body}',
         );
+      }
+
+      if (response.statusCode == 401) {
+        unawaited(SessionManager.handleUnauthorized());
       }
 
       String message = response.statusCode == 401

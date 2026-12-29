@@ -39,8 +39,8 @@ class LeadDetailHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hPad = Responsive.w(0.044, min: 14, max: 20);
-    final avatarSize = Responsive.r(50, min: 44, max: 56);
+    final hPad = Responsive.w(0.04, min: 12, max: 18);
+    final avatarSize = Responsive.r(38, min: 34, max: 42);
 
     return ColoredBox(
       color: AppColors.surface,
@@ -48,165 +48,143 @@ class LeadDetailHeader extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 14),
-            child: Column(
+            padding: EdgeInsets.fromLTRB(hPad * 0.6, 8, hPad * 0.5, 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: avatarSize,
-                      height: avatarSize,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [Color(0xFF5D50E6), Color(0xFF4F46E5)],
-                        ),
-                        borderRadius: BorderRadius.circular(14),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppColors.primary.withValues(alpha: 0.22),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: Text(
-                        avatarInitial,
-                        style: TextStyle(
-                          fontSize: Responsive.sp(22, min: 19, max: 25),
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                          height: 1,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  leadName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: Responsive.sp(
-                                      20,
-                                      min: 17.5,
-                                      max: 23,
-                                    ),
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.textPrimary,
-                                    letterSpacing: -0.4,
-                                    height: 1.15,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 9,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFDBEAFE),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  badgeLabel,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: Responsive.sp(
-                                      11.5,
-                                      min: 10.5,
-                                      max: 12.5,
-                                    ),
-                                    fontWeight: FontWeight.w700,
-                                    color: const Color(0xFF1D4ED8),
-                                    height: 1.1,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 5),
-                          InkWell(
-                            borderRadius: BorderRadius.circular(6),
-                            onTap: phone.isNotEmpty ? onPhoneTap : null,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(
-                                  Icons.call_outlined,
-                                  size: 14.5,
-                                  color: Color(0xFF64748B),
-                                ),
-                                const SizedBox(width: 6),
-                                Flexible(
-                                  child: Text(
-                                    phone.isNotEmpty ? phone : 'No phone',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: Responsive.sp(
-                                        13.5,
-                                        min: 12.5,
-                                        max: 15,
-                                      ),
-                                      fontWeight: FontWeight.w500,
-                                      color: const Color(0xFF475569),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                IconButton(
+                  onPressed: onCancelTap,
+                  tooltip: 'Back',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(
+                    Icons.arrow_back_rounded,
+                    size: 20,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _HeaderActionButton(
-                        icon: Icons.edit_outlined,
-                        label: 'Edit',
-                        backgroundColor: AppColors.surface,
-                        borderColor: const Color(0xFFE2E8F0),
-                        foregroundColor: AppColors.textPrimary,
-                        onTap: onEditTap,
+                const SizedBox(width: 4),
+                Container(
+                  width: avatarSize,
+                  height: avatarSize,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF5D50E6), Color(0xFF4F46E5)],
+                    ),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Text(
+                    avatarInitial,
+                    style: TextStyle(
+                      fontSize: Responsive.sp(17, min: 15, max: 19),
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                      height: 1,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          leadName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: Responsive.sp(17.5, min: 15.5, max: 20),
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                            letterSpacing: -0.3,
+                            height: 1.15,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEEF2FF),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          badgeLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: Responsive.sp(11.5, min: 10.5, max: 12.5),
+                            fontWeight: FontWeight.w600,
+                            color: const Color(0xFF4338CA),
+                            height: 1.1,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'More actions',
+                  icon: const Icon(
+                    Icons.more_vert_rounded,
+                    size: 20,
+                    color: AppColors.textSecondary,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  onSelected: (value) {
+                    if (value == 'edit') {
+                      onEditTap();
+                    } else if (value == 'phone') {
+                      onPhoneTap();
+                    } else if (value == 'delete' && !isDeleting) {
+                      onDeleteTap();
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    const PopupMenuItem<String>(
+                      value: 'edit',
+                      child: Row(
+                        children: [
+                          Icon(Icons.edit_outlined, size: 18),
+                          SizedBox(width: 10),
+                          Text('Edit'),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _HeaderActionButton(
-                        icon: Icons.delete_outline_rounded,
-                        label: isDeleting ? 'Deleting...' : 'Delete',
-                        backgroundColor: const Color(0xFFDC2626),
-                        borderColor: const Color(0xFFDC2626),
-                        foregroundColor: Colors.white,
-                        onTap: isDeleting ? null : onDeleteTap,
+                    if (phone.isNotEmpty)
+                      const PopupMenuItem<String>(
+                        value: 'phone',
+                        child: Row(
+                          children: [
+                            Icon(Icons.call_outlined, size: 18),
+                            SizedBox(width: 10),
+                            Text('Copy phone'),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _HeaderActionButton(
-                        icon: Icons.cancel_outlined,
-                        label: 'Cancel',
-                        backgroundColor: const Color(0xFFFFF7ED),
-                        borderColor: const Color(0xFFFED7AA),
-                        foregroundColor: const Color(0xFFC2410C),
-                        onTap: onCancelTap,
+                    PopupMenuItem<String>(
+                      value: 'delete',
+                      enabled: !isDeleting,
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.delete_outline_rounded,
+                            size: 18,
+                            color: Color(0xFFDC2626),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            isDeleting ? 'Deleting...' : 'Delete',
+                            style: const TextStyle(color: Color(0xFFDC2626)),
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -215,108 +193,51 @@ class LeadDetailHeader extends StatelessWidget {
             ),
           ),
           const Divider(height: 1, color: Color(0xFFE9EDF5)),
-          Row(
-            children: [
-              _TabItem(
-                icon: Icons.person_outline_rounded,
-                label: 'Profile',
-                selected: activeTab == LeadDetailTab.profile,
-                activeColor: _activeTabColor,
-                onTap: () => onTabSelected(LeadDetailTab.profile),
-              ),
-              _TabItem(
-                icon: Icons.access_time_rounded,
-                label: 'Timeline',
-                selected: activeTab == LeadDetailTab.timeline,
-                activeColor: _activeTabColor,
-                onTap: () => onTabSelected(LeadDetailTab.timeline),
-              ),
-              _TabItem(
-                icon: Icons.folder_outlined,
-                label: 'Documents',
-                selected: activeTab == LeadDetailTab.documents,
-                activeColor: _activeTabColor,
-                onTap: () => onTabSelected(LeadDetailTab.documents),
-              ),
-              _TabItem(
-                icon: Icons.check_box_outlined,
-                label: 'Tasks',
-                selected: activeTab == LeadDetailTab.tasks,
-                activeColor: _activeTabColor,
-                badgeCount: taskCount,
-                onTap: () => onTabSelected(LeadDetailTab.tasks),
-              ),
-              _TabItem(
-                icon: Icons.chat_bubble_outline_rounded,
-                label: 'Chat',
-                selected: activeTab == LeadDetailTab.chat,
-                activeColor: _activeTabColor,
-                onTap: () => onTabSelected(LeadDetailTab.chat),
-              ),
-            ],
+          Padding(
+            padding: EdgeInsets.fromLTRB(hPad * 0.7, 6, hPad * 0.7, 8),
+            child: Row(
+              children: [
+                _TabItem(
+                  icon: Icons.person_outline_rounded,
+                  label: 'Profile',
+                  selected: activeTab == LeadDetailTab.profile,
+                  activeColor: _activeTabColor,
+                  onTap: () => onTabSelected(LeadDetailTab.profile),
+                ),
+                _TabItem(
+                  icon: Icons.access_time_rounded,
+                  label: 'Timeline',
+                  selected: activeTab == LeadDetailTab.timeline,
+                  activeColor: _activeTabColor,
+                  onTap: () => onTabSelected(LeadDetailTab.timeline),
+                ),
+                _TabItem(
+                  icon: Icons.folder_outlined,
+                  label: 'Documents',
+                  selected: activeTab == LeadDetailTab.documents,
+                  activeColor: _activeTabColor,
+                  onTap: () => onTabSelected(LeadDetailTab.documents),
+                ),
+                _TabItem(
+                  icon: Icons.check_box_outlined,
+                  label: 'Tasks',
+                  selected: activeTab == LeadDetailTab.tasks,
+                  activeColor: _activeTabColor,
+                  badgeCount: taskCount,
+                  onTap: () => onTabSelected(LeadDetailTab.tasks),
+                ),
+                _TabItem(
+                  icon: Icons.chat_bubble_outline_rounded,
+                  label: 'Chat',
+                  selected: activeTab == LeadDetailTab.chat,
+                  activeColor: _activeTabColor,
+                  onTap: () => onTabSelected(LeadDetailTab.chat),
+                ),
+              ],
+            ),
           ),
           const Divider(height: 1, color: Color(0xFFE5EAF2)),
         ],
-      ),
-    );
-  }
-}
-
-class _HeaderActionButton extends StatelessWidget {
-  const _HeaderActionButton({
-    required this.icon,
-    required this.label,
-    required this.backgroundColor,
-    required this.borderColor,
-    required this.foregroundColor,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color backgroundColor;
-  final Color borderColor;
-  final Color foregroundColor;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(11);
-
-    return Material(
-      color: backgroundColor,
-      shape: RoundedRectangleBorder(
-        borderRadius: radius,
-        side: BorderSide(color: borderColor),
-      ),
-      child: InkWell(
-        borderRadius: radius,
-        onTap: onTap,
-        child: Container(
-          height: Responsive.r(42, min: 38, max: 46),
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 16, color: foregroundColor),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: Responsive.sp(13, min: 12, max: 14.5),
-                    fontWeight: FontWeight.w700,
-                    color: foregroundColor,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -342,79 +263,78 @@ class _TabItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = selected ? activeColor : const Color(0xFF475569);
+    final radius = BorderRadius.circular(12);
 
     return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        child: Stack(
-          alignment: Alignment.bottomCenter,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 2),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Icon(icon, size: 20, color: color),
-                      if (badgeCount > 0)
-                        Positioned(
-                          top: -6,
-                          right: -13,
-                          child: Container(
-                            constraints: const BoxConstraints(
-                              minWidth: 18,
-                              minHeight: 18,
-                            ),
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            alignment: Alignment.center,
-                            decoration: const BoxDecoration(
-                              color: Color(0xFFE0E7FF),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Text(
-                              '$badgeCount',
-                              style: const TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF4338CA),
-                                height: 1,
-                              ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: radius,
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+            decoration: BoxDecoration(
+              color: selected ? const Color(0xFFFFF4EC) : Colors.transparent,
+              borderRadius: radius,
+              border: Border.all(
+                color: selected
+                    ? const Color(0xFFFED7AA)
+                    : Colors.transparent,
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Icon(icon, size: 19, color: color),
+                    if (badgeCount > 0)
+                      Positioned(
+                        top: -6,
+                        right: -13,
+                        child: Container(
+                          constraints: const BoxConstraints(
+                            minWidth: 18,
+                            minHeight: 18,
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          alignment: Alignment.center,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFE0E7FF),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Text(
+                            '$badgeCount',
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF4338CA),
+                              height: 1,
                             ),
                           ),
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: 5),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      softWrap: false,
-                      style: TextStyle(
-                        fontSize: Responsive.sp(11.5, min: 10.5, max: 13),
-                        fontWeight:
-                            selected ? FontWeight.w700 : FontWeight.w500,
-                        color: color,
                       ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontSize: Responsive.sp(11.5, min: 10.5, max: 12.5),
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      color: color,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                height: 2.5,
-                color: selected ? activeColor : Colors.transparent,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
