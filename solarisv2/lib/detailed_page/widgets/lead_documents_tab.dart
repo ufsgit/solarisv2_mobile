@@ -13,6 +13,9 @@ class LeadDocumentsTab extends StatelessWidget {
     required this.leadName,
     required this.documentTypes,
     required this.selectedDocumentType,
+    required this.isLoadingDocumentTypes,
+    this.documentTypesError,
+    required this.onRetryDocumentTypes,
     required this.nameController,
     required this.selectedFile,
     required this.documents,
@@ -27,15 +30,18 @@ class LeadDocumentsTab extends StatelessWidget {
   });
 
   final String leadName;
-  final List<String> documentTypes;
-  final String selectedDocumentType;
+  final List<DocumentTypeOption> documentTypes;
+  final DocumentTypeOption? selectedDocumentType;
+  final bool isLoadingDocumentTypes;
+  final String? documentTypesError;
+  final VoidCallback onRetryDocumentTypes;
   final TextEditingController nameController;
   final PickedDocumentFile? selectedFile;
   final List<LeadDocumentItem> documents;
   final bool isUploading;
   final bool canUpload;
   final String? errorMessage;
-  final ValueChanged<String> onDocumentTypeChanged;
+  final ValueChanged<DocumentTypeOption> onDocumentTypeChanged;
   final VoidCallback onChooseFile;
   final VoidCallback onClearFile;
   final VoidCallback onUpload;
@@ -156,51 +162,120 @@ class LeadDocumentsTab extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                initialValue: documentTypes.contains(selectedDocumentType)
-                    ? selectedDocumentType
-                    : documentTypes.first,
-                isExpanded: true,
-                icon: const Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  color: Color(0xFF334155),
-                ),
-                style: TextStyle(
-                  fontSize: Responsive.sp(14.5, min: 13.5, max: 16),
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textPrimary,
-                ),
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: AppColors.surface,
-                  contentPadding: const EdgeInsets.symmetric(
+              if (isLoadingDocumentTypes)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
                     horizontal: 14,
-                    vertical: 13,
+                    vertical: 14,
                   ),
-                  enabledBorder: OutlineInputBorder(
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFFDCE3EC)),
+                    border: Border.all(color: const Color(0xFFDCE3EC)),
                   ),
-                  focusedBorder: OutlineInputBorder(
+                  child: const Row(
+                    children: [
+                      CupertinoActivityIndicator(radius: 8),
+                      SizedBox(width: 10),
+                      Text(
+                        'Loading document types...',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          color: Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else if (documentTypes.isEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                      color: AppColors.primary,
-                      width: 1.3,
+                    border: Border.all(color: const Color(0xFFDCE3EC)),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          documentTypesError ?? 'No document types available',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: documentTypesError != null
+                                ? const Color(0xFFDC2626)
+                                : const Color(0xFF64748B),
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: onRetryDocumentTypes,
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                DropdownButtonFormField<int>(
+                  key: ValueKey('doc_type_${selectedDocumentType?.id}'),
+                  initialValue: documentTypes.any(
+                    (type) => type.id == selectedDocumentType?.id,
+                  )
+                      ? selectedDocumentType?.id
+                      : documentTypes.first.id,
+                  isExpanded: true,
+                  icon: const Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    color: Color(0xFF334155),
+                  ),
+                  style: TextStyle(
+                    fontSize: Responsive.sp(14.5, min: 13.5, max: 16),
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textPrimary,
+                  ),
+                  decoration: InputDecoration(
+                    filled: true,
+                    fillColor: AppColors.surface,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 13,
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: Color(0xFFDCE3EC)),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(
+                        color: AppColors.primary,
+                        width: 1.3,
+                      ),
                     ),
                   ),
+                  items: documentTypes
+                      .map(
+                        (type) => DropdownMenuItem<int>(
+                          value: type.id,
+                          child: Text(
+                            type.name,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (selectedId) {
+                    if (selectedId == null) return;
+                    final match = documentTypes
+                        .where((type) => type.id == selectedId)
+                        .firstOrNull;
+                    if (match != null) onDocumentTypeChanged(match);
+                  },
                 ),
-                items: documentTypes
-                    .map(
-                      (type) => DropdownMenuItem<String>(
-                        value: type,
-                        child: Text(type, overflow: TextOverflow.ellipsis),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (value) {
-                  if (value != null) onDocumentTypeChanged(value);
-                },
-              ),
               const SizedBox(height: 18),
               Text(
                 'Document Name (optional)',

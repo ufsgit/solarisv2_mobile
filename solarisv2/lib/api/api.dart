@@ -18,6 +18,7 @@ class Api {
   static const String leadCustomFields =
       '$baseUrl/api/shared/leads/custom-fields';
   static const String dropdown = '$baseUrl/api/shared/dropdown';
+  static const String documents = '$baseUrl/api/shared/documents';
   static const String statusRules = '$baseUrl/api/web/status';
   static const String task = '$baseUrl/api/web/tasks';
   static const String nextTaskProcessFlow =

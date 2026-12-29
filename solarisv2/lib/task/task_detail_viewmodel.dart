@@ -27,7 +27,6 @@ class TaskDetailViewModel extends ChangeNotifier {
        _initialComments = task.description.trim() {
     _comments = _initialComments;
     _statuses = List<TaskStatusOption>.from(TaskStatusOption.defaults);
-    _selectedStatus = _findInitialStatus(_statuses);
     _loadStatuses();
   }
 
@@ -203,18 +202,14 @@ class TaskDetailViewModel extends ChangeNotifier {
           )
           .toList(growable: false);
 
-      final previousLabel = _selectedStatus?.label ?? task.statusName;
-      final previousId = _selectedStatus?.id ?? task.taskStatusId;
+      // Preserve only an explicit user selection; never auto-select from task.
+      final userPicked = _selectedStatus;
       _statuses = mapped;
-      _selectedStatus =
-          _matchById(mapped, previousId) ??
-          _matchByLabel(mapped, previousLabel);
+      _selectedStatus = userPicked == null
+          ? null
+          : (_matchById(mapped, userPicked.id) ??
+                _matchByLabel(mapped, userPicked.label));
       notifyListeners();
-
-      final matchedId = _selectedStatus?.id;
-      if (matchedId != null && matchedId > 0) {
-        unawaited(_fetchStatusRule(matchedId));
-      }
     } catch (_) {
       // Keep default status options silently if status API fails.
     }
@@ -226,10 +221,6 @@ class TaskDetailViewModel extends ChangeNotifier {
       if (opt.id == targetId) return opt;
     }
     return null;
-  }
-
-  TaskStatusOption? _findInitialStatus(List<TaskStatusOption> list) {
-    return _matchByLabel(list, task.statusName);
   }
 
   TaskStatusOption? _matchByLabel(

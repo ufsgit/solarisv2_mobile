@@ -12,10 +12,18 @@ import 'task_model.dart';
 import 'task_viewmodel.dart';
 
 class TaskFormPage extends StatefulWidget {
-  const TaskFormPage({super.key, required this.viewModel, this.existing});
+  const TaskFormPage({
+    super.key,
+    required this.viewModel,
+    this.existing,
+    this.initialLeadId,
+    this.initialLeadName,
+  });
 
   final TaskViewModel viewModel;
   final TaskItem? existing;
+  final int? initialLeadId;
+  final String? initialLeadName;
 
   @override
   State<TaskFormPage> createState() => _TaskFormPageState();
@@ -30,8 +38,9 @@ class _TaskFormPageState extends State<TaskFormPage> {
   );
 
   late int? _selectedTaskTypeId = widget.existing?.taskTypeId;
-  late int? _selectedLeadId = widget.existing?.leadId;
-  late String _selectedLeadName = widget.existing?.leadName ?? '';
+  late int? _selectedLeadId = widget.existing?.leadId ?? widget.initialLeadId;
+  late String _selectedLeadName =
+      widget.existing?.leadName ?? widget.initialLeadName ?? '';
   int? _selectedEnquiryId;
   String _selectedEnquiryName = '';
   late int? _selectedStatusId = widget.existing?.taskStatusId;
