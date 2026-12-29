@@ -53,6 +53,29 @@ class DetailedPageModel {
   final String remark;
 }
 
+/// Selectable document type returned by `/api/shared/dropdown?type=document_type`.
+class DocumentTypeOption {
+  const DocumentTypeOption({required this.id, required this.name});
+
+  final int id;
+  final String name;
+
+  factory DocumentTypeOption.fromJson(Map<String, dynamic> json) {
+    final rawId = json['id'] ?? json['value'];
+    final id = rawId is num ? rawId.toInt() : int.tryParse('$rawId') ?? 0;
+    final name = (json['label'] ?? json['name'] ?? '').toString().trim();
+    return DocumentTypeOption(id: id, name: name);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DocumentTypeOption && id == other.id && name == other.name;
+
+  @override
+  int get hashCode => Object.hash(id, name);
+}
+
 /// Temporary metadata for a file chosen via the native file picker.
 class PickedDocumentFile {
   const PickedDocumentFile({

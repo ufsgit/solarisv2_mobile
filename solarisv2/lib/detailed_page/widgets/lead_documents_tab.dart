@@ -223,9 +223,10 @@ class LeadDocumentsTab extends StatelessWidget {
               else
                 DropdownButtonFormField<int>(
                   key: ValueKey('doc_type_${selectedDocumentType?.id}'),
-                  initialValue: documentTypes.any(
-                    (type) => type.id == selectedDocumentType?.id,
-                  )
+                  initialValue:
+                      documentTypes.any(
+                        (type) => type.id == selectedDocumentType?.id,
+                      )
                       ? selectedDocumentType?.id
                       : documentTypes.first.id,
                   isExpanded: true,
@@ -362,11 +363,7 @@ class LeadDocumentsTab extends StatelessWidget {
                             child: Text(
                               'Choose File',
                               style: TextStyle(
-                                fontSize: Responsive.sp(
-                                  13,
-                                  min: 12,
-                                  max: 14,
-                                ),
+                                fontSize: Responsive.sp(13, min: 12, max: 14),
                                 fontWeight: FontWeight.w500,
                                 color: AppColors.textPrimary,
                               ),
@@ -505,10 +502,7 @@ class LeadDocumentsTab extends StatelessWidget {
 }
 
 class _UploadedDocumentTile extends StatelessWidget {
-  const _UploadedDocumentTile({
-    required this.document,
-    required this.onDelete,
-  });
+  const _UploadedDocumentTile({required this.document, required this.onDelete});
 
   final LeadDocumentItem document;
   final VoidCallback onDelete;

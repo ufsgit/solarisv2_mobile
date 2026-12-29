@@ -28,7 +28,7 @@ class DetailedPageViewModel extends ChangeNotifier {
            ? lead.assignedTo
            : 'Unassigned',
        _followUpDateTime = DateTime.tryParse(lead.followUpDate) {
-    _documentTypes = List<String>.from(defaultDocumentTypes);
+    _documentTypes = List<DocumentTypeOption>.from(defaultDocumentTypes);
     _selectedDocumentType = _documentTypes.first;
     _seedInitialTimeline();
     _loadTabData(initialTab);
@@ -58,14 +58,14 @@ class DetailedPageViewModel extends ChangeNotifier {
     'webm',
   ];
 
-  static const List<String> defaultDocumentTypes = [
-    'ID Proof',
-    'Address Proof',
-    'Electricity Bill',
-    'Site Photo',
-    'Quotation',
-    'Agreement',
-    'Other',
+  static const List<DocumentTypeOption> defaultDocumentTypes = [
+    DocumentTypeOption(id: 1, name: 'ID Proof'),
+    DocumentTypeOption(id: 2, name: 'Address Proof'),
+    DocumentTypeOption(id: 3, name: 'Electricity Bill'),
+    DocumentTypeOption(id: 4, name: 'Site Photo'),
+    DocumentTypeOption(id: 5, name: 'Quotation'),
+    DocumentTypeOption(id: 6, name: 'Agreement'),
+    DocumentTypeOption(id: 7, name: 'Other'),
   ];
 
   List<String> _statusOptions = const [
@@ -167,11 +167,12 @@ class DetailedPageViewModel extends ChangeNotifier {
   bool _isSaving = false;
   bool _isDeleting = false;
 
-  late List<String> _documentTypes;
-  late String _selectedDocumentType;
+  late List<DocumentTypeOption> _documentTypes;
+  DocumentTypeOption? _selectedDocumentType;
   PickedDocumentFile? _selectedFile;
   bool _isUploadingDocument = false;
   String? _documentError;
+  String? _documentTypesError;
   final List<LeadDocumentItem> _documents = [];
 
   final List<TaskItem> _leadTasks = [];
@@ -194,8 +195,10 @@ class DetailedPageViewModel extends ChangeNotifier {
   bool get isSaving => _isSaving;
   bool get isDeleting => _isDeleting;
 
-  List<String> get documentTypes => _documentTypes;
-  String get selectedDocumentType => _selectedDocumentType;
+  List<DocumentTypeOption> get documentTypes => _documentTypes;
+  DocumentTypeOption? get selectedDocumentType => _selectedDocumentType;
+  bool get isLoadingDocumentTypes => _isLoadingDocumentTypes;
+  String? get documentTypesError => _documentTypesError;
   PickedDocumentFile? get selectedFile => _selectedFile;
   bool get isUploadingDocument => _isUploadingDocument;
   String? get documentError => _documentError;
@@ -203,7 +206,7 @@ class DetailedPageViewModel extends ChangeNotifier {
   bool get canUploadDocument =>
       !_isUploadingDocument &&
       _selectedFile != null &&
-      _selectedDocumentType.isNotEmpty;
+      _selectedDocumentType != null;
 
   List<TaskItem> get leadTasks => List.unmodifiable(_leadTasks);
   bool get isLoadingTasks => _isLoadingTasks;
@@ -337,7 +340,7 @@ class DetailedPageViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setDocumentType(String value) {
+  void setDocumentType(DocumentTypeOption value) {
     if (_selectedDocumentType == value) return;
     _selectedDocumentType = value;
     _documentError = null;
@@ -410,7 +413,7 @@ class DetailedPageViewModel extends ChangeNotifier {
         id: DateTime.now().microsecondsSinceEpoch.toString(),
         name: trimmedName.isNotEmpty ? trimmedName : file.name,
         fileName: file.name,
-        documentType: _selectedDocumentType,
+        documentType: _selectedDocumentType?.name ?? 'Other',
         fileExtension: file.extension,
         sizeBytes: file.sizeBytes,
         uploadedAt: DateTime.now(),
@@ -588,9 +591,16 @@ class DetailedPageViewModel extends ChangeNotifier {
     }
   }
 
+  Future<void> retryLoadDocumentTypes() {
+    _documentTypesLoaded = false;
+    return _loadDocumentTypes();
+  }
+
   Future<void> _loadDocumentTypes() async {
     if (_isLoadingDocumentTypes || _documentTypesLoaded) return;
     _isLoadingDocumentTypes = true;
+    _documentTypesError = null;
+    notifyListeners();
     try {
       final token = await _tokenStorage.getToken();
       final uri = Uri.parse(Api.dropdown).replace(
@@ -607,28 +617,32 @@ class DetailedPageViewModel extends ChangeNotifier {
           )
           .timeout(const Duration(seconds: 10));
 
-      if (response.statusCode < 200 || response.statusCode >= 300) return;
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        _documentTypesError =
+            'Failed to load document types (${response.statusCode})';
+        return;
+      }
       _documentTypesLoaded = true;
       final decoded = jsonDecode(response.body);
       final list = decoded is Map<String, dynamic> && decoded['data'] is List
           ? (decoded['data'] as List).whereType<Map<String, dynamic>>()
           : const <Map<String, dynamic>>[];
 
-      final names = list
-          .map((item) => (item['label'] ?? item['name'] ?? '').toString().trim())
-          .where((name) => name.isNotEmpty)
+      final options = list
+          .map(DocumentTypeOption.fromJson)
+          .where((item) => item.id > 0 && item.name.isNotEmpty)
           .toList();
 
-      if (names.isEmpty) return;
-      _documentTypes = names;
-      if (!_documentTypes.contains(_selectedDocumentType)) {
+      if (options.isEmpty) return;
+      _documentTypes = options;
+      if (!_documentTypes.any((t) => t.id == _selectedDocumentType?.id)) {
         _selectedDocumentType = _documentTypes.first;
       }
-      notifyListeners();
     } catch (_) {
-      // Keep default document types silently when endpoint is absent.
+      _documentTypesError = 'Unable to load document types.';
     } finally {
       _isLoadingDocumentTypes = false;
+      notifyListeners();
     }
   }
 
