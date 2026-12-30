@@ -9,6 +9,7 @@ import '../theme/responsive.dart';
 import '../widgets/calendar_dropdown.dart';
 import '../widgets/skeleton_box.dart';
 import '../widgets/solaris_app_bar.dart';
+import 'create_task_page.dart';
 import 'task_detail_page.dart';
 import 'task_form_page.dart';
 import 'task_model.dart';
@@ -30,7 +31,16 @@ class TaskPageState extends State<TaskPage> {
     _viewModel.loadTasks(refresh: true);
   }
 
-  Future<void> openCreateTask() => _openTaskFormSheet();
+  Future<void> openCreateTask() async {
+    final result = await Navigator.of(context).push<String>(
+      SlideUpRoute<String>(
+        builder: (_) => CreateTaskPage(taskViewModel: _viewModel),
+      ),
+    );
+    if (result != null && mounted) {
+      _showMessage(result);
+    }
+  }
 
   @override
   void initState() {

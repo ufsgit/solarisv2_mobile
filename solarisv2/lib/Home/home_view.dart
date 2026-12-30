@@ -150,7 +150,7 @@ class HomePageState extends State<HomePage> {
     HapticFeedback.lightImpact();
     await Navigator.of(
       context,
-    ).push(SlideRightRoute<void>(builder: (_) => DetailedPage(lead: item)));
+    ).push(SlideRightRoute<void>(builder: (_) => DetailedPage(lead: item, )));
     refreshLeads();
   }
 
