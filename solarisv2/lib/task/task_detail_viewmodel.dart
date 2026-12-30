@@ -89,6 +89,15 @@ class TaskDetailViewModel extends ChangeNotifier {
   Map<int, TaskDropdownOption> get selectedNextTaskUsers =>
       Map.unmodifiable(_selectedNextTaskUsers);
 
+  /// True while any `isEvent: 1 && isDataEntry: 1` field still awaits user input.
+  bool get hasPendingEditableEvent => _mergedCustomFields.any((f) {
+    if (!f.isEvent || !f.isDataEntry) return false;
+    if (f.options.isNotEmpty) {
+      return !_selectedEventOptions.containsKey(f.customFieldId);
+    }
+    return (_customFieldValues[f.customFieldId]?.trim().isEmpty ?? true);
+  });
+
   List<ProcessFlowDocument> get effectiveDocuments {
     final docs = _processFlow?.documents ?? const <ProcessFlowDocument>[];
     return docs
@@ -150,7 +159,11 @@ class TaskDetailViewModel extends ChangeNotifier {
         flowChanged;
   }
 
-  bool get canSave => !_isSaving && _selectedStatus != null && hasChanges;
+  bool get canSave =>
+      !_isSaving &&
+      _selectedStatus != null &&
+      hasChanges &&
+      !hasPendingEditableEvent;
 
   List<TaskHistoryEntry> get historyEntries {
     final entries = <TaskHistoryEntry>[];
@@ -359,19 +372,28 @@ class TaskDetailViewModel extends ChangeNotifier {
     }
   }
 
-  /// Handles selecting an `isEvent` option, pruning any fields appended after it.
+  /// Handles selecting an `isEvent` option, pruning editable/dynamic fields
+  /// appended after it while keeping non-editable auto-event fields intact.
   void selectEventOption(int customFieldId, int optionId, {String? label}) {
     final existingIdx = _mergedCustomFields.indexWhere(
       (f) => f.customFieldId == customFieldId,
     );
     if (existingIdx >= 0 && existingIdx < _mergedCustomFields.length - 1) {
-      final removed = _mergedCustomFields.sublist(existingIdx + 1);
-      _mergedCustomFields.removeRange(existingIdx + 1, _mergedCustomFields.length);
-      for (final field in removed) {
-        _selectedEventTokens.remove(field.customFieldId);
-        _selectedEventOptions.remove(field.customFieldId);
-        _customFieldValues.remove(field.customFieldId);
+      final trailing = _mergedCustomFields.sublist(existingIdx + 1);
+      final kept = <ProcessFlowCustomField>[];
+      for (final field in trailing) {
+        final isAutoEventField = field.isEvent && !field.isDataEntry;
+        if (isAutoEventField) {
+          kept.add(field);
+        } else {
+          _selectedEventTokens.remove(field.customFieldId);
+          _selectedEventOptions.remove(field.customFieldId);
+          _customFieldValues.remove(field.customFieldId);
+        }
       }
+      _mergedCustomFields
+        ..removeRange(existingIdx + 1, _mergedCustomFields.length)
+        ..addAll(kept);
     }
 
     _selectedEventOptions[customFieldId] = optionId;
@@ -536,30 +558,36 @@ class TaskDetailViewModel extends ChangeNotifier {
         }
       }
 
-      // Hidden isEvent auto-trigger check before exposing intermediate fields.
-      if (autoDepth < _maxAutoEventHops) {
-        var addedAutoToken = false;
-        for (final field in latest.customFields) {
-          if (field.isEvent && !field.isDataEntry && !field.isViewOnly) {
-            final tokenVal = field.autoEventToken;
-            if (tokenVal == null) continue;
-            final segment = '${field.customFieldId}[$tokenVal]';
-            if (!flowString.contains(segment) &&
-                _selectedEventTokens[field.customFieldId] != tokenVal) {
-              _selectedEventTokens[field.customFieldId] = tokenVal;
-              addedAutoToken = true;
-            }
+      // Prefill currentOptionId for non-editable isEvent fields (whether viewOnly or hidden).
+      var addedAutoToken = false;
+      for (final field in latest.customFields) {
+        if (field.isEvent && !field.isDataEntry) {
+          final tokenVal = field.autoEventToken;
+          if (tokenVal == null) continue;
+          _customFieldValues.putIfAbsent(field.customFieldId, () => tokenVal);
+          final segment = '${field.customFieldId}[$tokenVal]';
+          if (autoDepth < _maxAutoEventHops &&
+              !flowString.contains(segment) &&
+              _selectedEventTokens[field.customFieldId] != tokenVal) {
+            _selectedEventTokens[field.customFieldId] = tokenVal;
+            addedAutoToken = true;
           }
         }
-        if (addedAutoToken) {
-          didTriggerAutoHop = true;
-          await _fetchNextTaskFlow(
-            source: ProcessFlowSource.customFields,
-            autoDepth: autoDepth + 1,
-            requestId: reqId,
-          );
-          return;
-        }
+      }
+
+      // Log every next-task response (including intermediate auto-hop calls).
+      _logNextTaskDebug(source: source, flowString: flowString, resp: latest);
+
+      // Pause auto-hop and defer nextTasks until all editable isEvent fields are answered.
+      final waitingForEditableEvent = hasPendingEditableEvent;
+      if (addedAutoToken && !waitingForEditableEvent) {
+        didTriggerAutoHop = true;
+        await _fetchNextTaskFlow(
+          source: ProcessFlowSource.customFields,
+          autoDepth: autoDepth + 1,
+          requestId: reqId,
+        );
+        return;
       }
 
       // Commit final resolved flow, documents, and nextTasks.
@@ -573,7 +601,7 @@ class TaskDetailViewModel extends ChangeNotifier {
         nextTasks: latest.nextTasks,
       );
 
-      // Prefetch users for nextTasks requiring manual user selection.
+      // Prefetch users for any nextTasks requiring manual user selection.
       for (final nt in latest.nextTasks) {
         if (nt.needsUserSelection &&
             nt.departmentId != null &&
@@ -581,8 +609,6 @@ class TaskDetailViewModel extends ChangeNotifier {
           unawaited(_fetchUsersForDepartment(nt.departmentId!));
         }
       }
-
-      _logNextTaskDebug(source: source, flowString: flowString, resp: latest);
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[next-task:${source.name}] $flowString ERROR: $e');
@@ -611,9 +637,9 @@ class TaskDetailViewModel extends ChangeNotifier {
       debugPrint(
         '    - customFieldId=${f.customFieldId}, name="${f.customFieldName}", '
         'isViewOnly=${f.isViewOnly}, isEvent=${f.isEvent}, '
-        'isDataEntry=${f.isDataEntry}, isMandatory=${f.isMandatory}, '
-        'optionId=${f.optionId}, optionName="${f.optionName}", '
-        'currentOptionId=${f.currentOptionId}, '
+        'isFlow=${f.isFlow}, isDataEntry=${f.isDataEntry}, '
+        'isMandatory=${f.isMandatory}, optionId=${f.optionId}, '
+        'optionName="${f.optionName}", currentOptionId=${f.currentOptionId}, '
         'currentValue="${f.currentValue}", '
         'value="${_customFieldValues[f.customFieldId] ?? ''}"',
       );
@@ -669,6 +695,17 @@ class TaskDetailViewModel extends ChangeNotifier {
     if (pf == null) return null;
     if (pf.requiresEventSelection) {
       return 'Please select an event option to continue.';
+    }
+    for (final field in _mergedCustomFields) {
+      if (field.isEvent && field.isDataEntry) {
+        final answered = field.options.isNotEmpty
+            ? _selectedEventOptions.containsKey(field.customFieldId)
+            : (_customFieldValues[field.customFieldId]?.trim().isNotEmpty ??
+                  false);
+        if (!answered) {
+          return 'Please select ${field.customFieldName} to continue.';
+        }
+      }
     }
     for (final field in _mergedCustomFields) {
       if (field.isDataEntry && field.isMandatory) {

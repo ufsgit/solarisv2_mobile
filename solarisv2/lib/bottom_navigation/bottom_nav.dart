@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
-      import '../Home/home_view.dart';
+      import '../home/home_view.dart';
 import '../dashboard/dashboard_page.dart';
 import '../new_booking/new_booking_page_view.dart';
 import '../report/report_page.dart';
@@ -80,38 +80,47 @@ class _AppShellState extends State<AppShell> {
             bottom:
                 Responsive.h(0.016, min: 10, max: 18) +
                 Responsive.r(74, min: 68, max: 84),
-            child: SafeArea(
-              top: false,
-              child: TactileScale(
-                onTap: _onFabPressed,
-                enableHaptic: true,
-                pressedScale: 0.92,
-                borderRadius: BorderRadius.circular(32),
-                child: Container(
-                  width: Responsive.r(56, min: 48, max: 62),
-                  height: Responsive.r(56, min: 48, max: 62),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xFF3B82F6), Color(0xFF4F46E5)],
-                    ),
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF4F46E5).withValues(alpha: 0.32),
-                        blurRadius: 16,
-                        offset: const Offset(0, 6),
+            child: ValueListenableBuilder<int>(
+              valueListenable: _selectedIndex,
+              builder: (context, index, _) {
+                // Hide the global floating '+' button on the Task tab.
+                if (index == 2) return const SizedBox.shrink();
+                return SafeArea(
+                  top: false,
+                  child: TactileScale(
+                    onTap: _onFabPressed,
+                    enableHaptic: true,
+                    pressedScale: 0.92,
+                    borderRadius: BorderRadius.circular(32),
+                    child: Container(
+                      width: Responsive.r(56, min: 48, max: 62),
+                      height: Responsive.r(56, min: 48, max: 62),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFF3B82F6), Color(0xFF4F46E5)],
+                        ),
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(
+                              0xFF4F46E5,
+                            ).withValues(alpha: 0.32),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
                       ),
-                    ],
+                      child: Icon(
+                        Icons.add_rounded,
+                        color: Colors.white,
+                        size: Responsive.r(28, min: 24, max: 32),
+                      ),
+                    ),
                   ),
-                  child: Icon(
-                    Icons.add_rounded,
-                    color: Colors.white,
-                    size: Responsive.r(28, min: 24, max: 32),
-                  ),
-                ),
-              ),
+                );
+              },
             ),
           ),
           Positioned(

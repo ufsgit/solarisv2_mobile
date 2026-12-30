@@ -137,6 +137,7 @@ class ProcessFlowCustomField {
     this.currentValue,
     required this.isViewOnly,
     required this.isEvent,
+    this.isFlow = false,
     required this.isDataEntry,
     required this.isMandatory,
     required this.fieldName,
@@ -154,6 +155,7 @@ class ProcessFlowCustomField {
   final String? currentValue;
   final bool isViewOnly;
   final bool isEvent;
+  final bool isFlow;
   final bool isDataEntry;
   final bool isMandatory;
   final String fieldName;
@@ -195,6 +197,7 @@ class ProcessFlowCustomField {
       currentValue: json['currentValue']?.toString(),
       isViewOnly: _parseBool(json['isViewOnly']),
       isEvent: _parseBool(json['isEvent']),
+      isFlow: _parseBool(json['isFlow']),
       isDataEntry: _parseBool(json['isDataEntry']),
       isMandatory: _parseBool(json['isMandatory']),
       fieldName: (json['fieldName'] ?? '').toString(),

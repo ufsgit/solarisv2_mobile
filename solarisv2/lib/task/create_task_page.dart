@@ -178,9 +178,11 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
                             ),
                             value: _viewModel.selectedStatus,
                             options: _viewModel.statuses,
-                            hint: _viewModel.isLoadingStatuses
-                                ? 'Loading...'
-                                : 'Select Task Status',
+                            hint: _viewModel.selectedTaskType == null
+                                ? 'Select Task Type first'
+                                : (_viewModel.isLoadingStatuses
+                                      ? 'Loading...'
+                                      : 'Select Task Status'),
                             onChanged: _viewModel.selectStatus,
                           ),
                         ),
@@ -188,11 +190,16 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
                         _FieldCard(
                           label: 'ASSIGNED TO',
                           child: _PillDropdown(
+                            key: ValueKey(
+                              'user_${_viewModel.selectedTaskType?.id}_${_viewModel.users.length}',
+                            ),
                             value: _viewModel.selectedUser,
                             options: _viewModel.users,
-                            hint: _viewModel.isLoadingOptions
-                                ? 'Loading...'
-                                : 'Select User',
+                            hint: _viewModel.selectedTaskType == null
+                                ? 'Select Task Type first'
+                                : (_viewModel.isLoadingUsers
+                                      ? 'Loading...'
+                                      : 'Select User'),
                             onChanged: _viewModel.selectUser,
                           ),
                         ),

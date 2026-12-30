@@ -2,12 +2,14 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../Home/home_model.dart';
+import '../home/home_model.dart';
+import '../task/create_task_page.dart';
 import '../task/task_detail_page.dart';
 import '../task/task_model.dart';
 import '../task/task_viewmodel.dart';
 import '../theme/app_theme.dart';
 import '../theme/responsive.dart';
+import '../widgets/tactile_scale.dart';
 import 'detailed_page_model.dart';
 import 'detailed_page_viewmodel.dart';
 import 'widgets/lead_chat_tab.dart';
@@ -216,6 +218,39 @@ class _DetailedPageState extends State<DetailedPage> {
     }
   }
 
+  Future<void> _openCreateTask() async {
+    HapticFeedback.selectionClick();
+    final result = await Navigator.of(context).push<String>(
+      PageRouteBuilder<String>(
+        transitionDuration: const Duration(milliseconds: 380),
+        reverseTransitionDuration: const Duration(milliseconds: 280),
+        pageBuilder: (_, _, _) => CreateTaskPage(
+          taskViewModel: _taskViewModel,
+          leadId: _viewModel.lead.id > 0 ? _viewModel.lead.id : null,
+          leadName: _viewModel.displayName,
+        ),
+        transitionsBuilder: (_, animation, _, child) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: const Cubic(0.32, 0.72, 0, 1),
+            reverseCurve: const Cubic(0.32, 0.72, 0, 1),
+          );
+          return SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 1),
+              end: Offset.zero,
+            ).animate(curved),
+            child: RepaintBoundary(child: child),
+          );
+        },
+      ),
+    );
+    if (result != null && mounted) {
+      _showMessage(result);
+      await _viewModel.loadLeadTasks(force: true);
+    }
+  }
+
   void _sendChat() {
     final text = _chatController.text;
     if (text.trim().isEmpty) return;
@@ -229,6 +264,45 @@ class _DetailedPageState extends State<DetailedPage> {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF3F5F9),
+      floatingActionButton: ListenableBuilder(
+        listenable: _viewModel,
+        builder: (context, _) {
+          if (_viewModel.activeTab != LeadDetailTab.tasks) {
+            return const SizedBox.shrink();
+          }
+          final size = Responsive.r(56, min: 48, max: 62);
+          return TactileScale(
+            onTap: _openCreateTask,
+            enableHaptic: true,
+            pressedScale: 0.92,
+            borderRadius: BorderRadius.circular(size),
+            child: Container(
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFF3B82F6), Color(0xFF4F46E5)],
+                ),
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF4F46E5).withValues(alpha: 0.32),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Icon(
+                Icons.add_rounded,
+                color: Colors.white,
+                size: Responsive.r(28, min: 24, max: 32),
+              ),
+            ),
+          );
+        },
+      ),
       body: SafeArea(
         child: ListenableBuilder(
           listenable: _viewModel,
@@ -262,7 +336,12 @@ class _DetailedPageState extends State<DetailedPage> {
                     physics: const BouncingScrollPhysics(
                       parent: AlwaysScrollableScrollPhysics(),
                     ),
-                    padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 24),
+                    padding: EdgeInsets.fromLTRB(
+                      hPad,
+                      14,
+                      hPad,
+                      _viewModel.activeTab == LeadDetailTab.tasks ? 92 : 24,
+                    ),
                     child: AnimatedSwitcher(
                       duration: const Duration(milliseconds: 180),
                       layoutBuilder: (currentChild, previousChildren) {

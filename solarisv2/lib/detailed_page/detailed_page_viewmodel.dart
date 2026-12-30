@@ -4,7 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
-import '../Home/home_model.dart';
+import '../home/home_model.dart';
 import '../api/api.dart';
 import '../new_booking/api_cache_ttl_5min/new_booking_cache.dart';
 import '../services/token_storage.dart';
@@ -245,6 +245,7 @@ class DetailedPageViewModel extends ChangeNotifier {
     if (_taskFollowUpFilter == filter) return;
     _taskFollowUpFilter = filter;
     notifyListeners();
+    loadLeadTasks(force: true);
   }
 
   List<LeadTimelineEvent> get timelineEvents =>
@@ -555,9 +556,20 @@ class DetailedPageViewModel extends ChangeNotifier {
 
     try {
       final token = await _tokenStorage.getToken();
+      final uri = Uri.parse(Api.leadTasks).replace(
+        queryParameters: {
+          'leadId': lead.id.toString(),
+          'page': '1',
+          'limit': '10',
+          if (_taskFollowUpFilter == LeadTaskFollowUpFilter.followUp)
+            'isFollow': '1',
+          if (_taskFollowUpFilter == LeadTaskFollowUpFilter.notFollowUp)
+            'isFollow': '0',
+        },
+      );
       final response = await http
           .get(
-            Uri.parse(Api.task),
+            uri,
             headers: {
               'Accept': 'application/json',
               if (token != null && token.isNotEmpty)
@@ -574,14 +586,11 @@ class DetailedPageViewModel extends ChangeNotifier {
           ? decoded.whereType<Map<String, dynamic>>()
           : const <Map<String, dynamic>>[];
 
-      final matched = rawList
-          .map(TaskItem.fromJson)
-          .where((task) => task.leadId == lead.id)
-          .toList();
+      final items = rawList.map(TaskItem.fromJson).toList();
 
       _leadTasks
         ..clear()
-        ..addAll(matched);
+        ..addAll(items);
       _tasksLoaded = true;
     } catch (_) {
       // Keep tasks empty silently if unavailable.

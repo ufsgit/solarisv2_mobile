@@ -184,7 +184,12 @@ class TaskViewModel extends ChangeNotifier {
   }
 
   Future<void> prefetchFormOptions() async {
-    for (final type in const ['task_type', 'lead_status', 'user', 'enquiry_for']) {
+    for (final type in const [
+      'task_type',
+      'lead_status',
+      'user',
+      'enquiry_for',
+    ]) {
       if (!_dropdownCache.containsKey(type)) {
         unawaited(fetchDropdown(type));
       }
@@ -197,23 +202,28 @@ class TaskViewModel extends ChangeNotifier {
   Future<List<TaskDropdownOption>> fetchDropdown(
     String type, {
     String? search,
+    int? page,
+    int limit = 50,
   }) async {
     final isUnfiltered = search == null || search.trim().isEmpty;
-    if (isUnfiltered && _dropdownCache.containsKey(type)) {
-      return _dropdownCache[type]!;
+    final cacheKey = page != null ? '${type}_p${page}_l$limit' : type;
+    if (isUnfiltered && _dropdownCache.containsKey(cacheKey)) {
+      return _dropdownCache[cacheKey]!;
     }
 
     final uri = Uri.parse(Api.dropdown).replace(
       queryParameters: {
         'type': type,
-        'limit': '50',
+        if (page != null) 'page': page.toString(),
+        'limit': limit.toString(),
         if (!isUnfiltered) 'search': search.trim(),
       },
     );
     final response = await _client
         .get(uri, headers: await _headers())
         .timeout(const Duration(seconds: 15));
-    if (response.statusCode < 200 || response.statusCode >= 300) return const [];
+    if (response.statusCode < 200 || response.statusCode >= 300)
+      return const [];
 
     final decoded = jsonDecode(response.body);
     final list = decoded is Map<String, dynamic> && decoded['data'] is List
@@ -224,7 +234,7 @@ class TaskViewModel extends ChangeNotifier {
         .where((o) => o.label.isNotEmpty)
         .toList();
     if (isUnfiltered && result.isNotEmpty) {
-      _dropdownCache[type] = result;
+      _dropdownCache[cacheKey] = result;
     }
     return result;
   }
@@ -239,7 +249,8 @@ class TaskViewModel extends ChangeNotifier {
     final response = await _client
         .get(uri, headers: await _headers())
         .timeout(const Duration(seconds: 15));
-    if (response.statusCode < 200 || response.statusCode >= 300) return const [];
+    if (response.statusCode < 200 || response.statusCode >= 300)
+      return const [];
 
     final decoded = jsonDecode(response.body);
     final list = decoded is Map<String, dynamic> && decoded['data'] is List
@@ -271,7 +282,8 @@ class TaskViewModel extends ChangeNotifier {
     final response = await _client
         .get(uri, headers: await _headers())
         .timeout(const Duration(seconds: 15));
-    if (response.statusCode < 200 || response.statusCode >= 300) return const [];
+    if (response.statusCode < 200 || response.statusCode >= 300)
+      return const [];
 
     final decoded = jsonDecode(response.body);
     List<dynamic> raw = const [];

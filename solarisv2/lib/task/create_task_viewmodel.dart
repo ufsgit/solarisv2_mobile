@@ -9,7 +9,7 @@ class CreateTaskViewModel extends ChangeNotifier {
     this.leadId,
     this.leadName,
   }) {
-    _loadInitialOptions();
+    _loadTaskTypes();
   }
 
   final TaskViewModel _taskViewModel;
@@ -28,6 +28,7 @@ class CreateTaskViewModel extends ChangeNotifier {
 
   bool _isLoadingOptions = false;
   bool _isLoadingStatuses = false;
+  bool _isLoadingUsers = false;
   bool _isSubmitting = false;
   String? _errorMessage;
 
@@ -43,6 +44,7 @@ class CreateTaskViewModel extends ChangeNotifier {
 
   bool get isLoadingOptions => _isLoadingOptions;
   bool get isLoadingStatuses => _isLoadingStatuses;
+  bool get isLoadingUsers => _isLoadingUsers;
   bool get isSubmitting => _isSubmitting;
   String? get errorMessage => _errorMessage;
 
@@ -74,43 +76,55 @@ class CreateTaskViewModel extends ChangeNotifier {
     return '$y-$m-$d';
   }
 
-  Future<void> _loadInitialOptions() async {
+  /// On screen open, fetch ONLY task types (never statuses, users, or leads).
+  Future<void> _loadTaskTypes() async {
     _isLoadingOptions = true;
     notifyListeners();
     try {
-      final results = await Future.wait([
-        _taskViewModel.fetchDropdown('task_type'),
-        _taskViewModel.fetchDropdown('user'),
-      ]);
-      _taskTypes = results[0];
-      _users = results[1];
+      _taskTypes = await _taskViewModel.fetchDropdown(
+        'task_type',
+        page: 1,
+        limit: 20,
+      );
     } finally {
       _isLoadingOptions = false;
       notifyListeners();
     }
   }
 
+  /// Once the user selects a task type, fetch task statuses and users.
   Future<void> selectTaskType(TaskDropdownOption? option) async {
     if (_selectedTaskType?.id == option?.id) return;
     _selectedTaskType = option;
     _selectedStatus = null;
-    _statuses = const [];
+    _selectedUser = null;
     _errorMessage = null;
-    notifyListeners();
 
-    if (option == null || option.id <= 0) return;
+    if (option == null) {
+      _statuses = const [];
+      _users = const [];
+      notifyListeners();
+      return;
+    }
+
+    if (_statuses.isNotEmpty && _users.isNotEmpty) {
+      notifyListeners();
+      return;
+    }
 
     _isLoadingStatuses = true;
+    _isLoadingUsers = true;
     notifyListeners();
     try {
-      final typeStatuses = await _taskViewModel.fetchTaskTypeStatuses(
-        option.id,
-      );
-      _statuses = typeStatuses.isNotEmpty
-          ? typeStatuses
-          : await _taskViewModel.fetchDropdown('lead_status');
+      final results = await Future.wait([
+        _taskViewModel.fetchDropdown('task_status', page: 1, limit: 20),
+        _taskViewModel.fetchDropdown('user', page: 1, limit: 20),
+      ]);
+      _statuses = results[0];
+      _users = results[1];
     } finally {
       _isLoadingStatuses = false;
+      _isLoadingUsers = false;
       notifyListeners();
     }
   }
