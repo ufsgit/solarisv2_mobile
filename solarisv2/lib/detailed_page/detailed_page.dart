@@ -2,7 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../Home/home_model.dart';
+import '../home/home_model.dart';
 import '../task/task_detail_page.dart';
 import '../task/task_model.dart';
 import '../task/task_viewmodel.dart';

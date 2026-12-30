@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
-      import '../Home/home_view.dart';
+      import '../home/home_view.dart';
 import '../dashboard/dashboard_page.dart';
 import '../new_booking/new_booking_page_view.dart';
 import '../report/report_page.dart';

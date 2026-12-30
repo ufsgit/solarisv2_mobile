@@ -4,7 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
-import '../Home/home_model.dart';
+import '../home/home_model.dart';
 import '../api/api.dart';
 import '../new_booking/api_cache_ttl_5min/new_booking_cache.dart';
 import '../services/token_storage.dart';
